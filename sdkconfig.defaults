@@ -1,0 +1,7 @@
+# Original ESP32 only (D-0005). Flash size stays unset until the board
+# profile names a part (D-0016, D-0017). Classic Bluetooth is not enabled
+# in this skeleton (D-0009).
+# A 320x240 paint overflows the 3584-byte main task (P-0018).
+
+CONFIG_IDF_TARGET="esp32"
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384

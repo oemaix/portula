@@ -1,0 +1,7 @@
+# One devcontainer mount per line. Copied into every profile. Do not mount $HOME.
+# No remote is chosen yet. The git and gh mounts are ready for an HTTPS remote.
+# The gpg agent and the SSH agent are not mounted.
+
+source=${localEnv:HOME}/.config/git/config,target=/etc/gitconfig.host,type=bind,readonly
+source=${localEnv:HOME}/.config/gh,target=/home/dev/.config/gh,type=bind,readonly
+source=/etc/nix/nix.conf,target=/etc/nix/nix.conf,type=bind,readonly

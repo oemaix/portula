@@ -1,0 +1,74 @@
+# Portula
+
+Portula is a small audio bridge. A 3.5 mm jack and Bluetooth change places. A later phase plays a network stream on the jack, and the phase after that sends the jack out over the local network. There is no Spotify path.
+
+The name sits in the same series as the other two. Porta is the gate. Postern is the small side gate. Portula is the little gate.
+
+Porta and Postern are halted. Porta reaches Spotify login and the track name, then the access point refuses the legacy audio key, so the jack stays silent. Postern, the Stamp Pico image, is unused until a project needs it again. Portula does not resume either tree. The jobs and the order are in [docs/roadmap.md](docs/roadmap.md).
+
+**Status:** Skeleton. The image logs the selected board profile and does nothing else. No board has been flashed from this tree.
+
+## Jobs
+
+In this order:
+
+1. **Line to Bluetooth.** Audio from the 3.5 mm input is sent to Bluetooth headphones or speakers.
+2. **Bluetooth to the jack.** Audio from a phone, as an A2DP source, plays on the 3.5 mm output.
+3. **Network to the jack.** One AirPlay or DLNA stream plays on the 3.5 mm output. Portula is the renderer.
+4. **Line to the network.** Audio from the 3.5 mm input is sent to an AirPlay or DLNA listener. Portula is the sender.
+
+The first two hardware targets are an M5 Core Basic stack and an ESP32-A1S kit. The M5 Atom Lite stack waits until its codec board exists. See [docs/architecture.md](docs/architecture.md).
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [Overview](docs/overview.md) | What the product is |
+| [Vision and scope](docs/vision-and-scope.md) | Aims, boundaries, phases |
+| [Glossary](docs/glossary.md) | Terms used in the suite |
+| [Use cases](docs/use-cases.md) | What a listener can do |
+| [Requirements](docs/requirements.md) | Functional and non-functional requirements |
+| [UI design](docs/ui-design.md) | Buttons, screens, visual rules |
+| [Architecture](docs/architecture.md) | Boards, modes, radios |
+| [Hardware](docs/hardware.md) | The three targets, and what is still unchecked |
+| [Software](docs/software.md) | The image and the seams |
+| [Operations](docs/operations.md) | Devshell, container, editor, agent hook |
+| [Roadmap](docs/roadmap.md) | Phases and current status |
+| [Decisions](docs/decisions.md) | Decided and undecided items (`D-xxxx`) |
+| [Pitfalls](docs/pitfalls.md) | Traps to avoid (`P-xxxx`) |
+
+The notes under `tmp/design-notes/` are local scratch from 2026-11-01. They are not part of this specification.
+
+## Development
+
+The supported entry is the Nix flake:
+
+```sh
+nix develop
+```
+
+From that shell, in this directory:
+
+```sh
+idf.py set-target esp32
+idf.py build
+```
+
+The default terminal profile **Nix Develop** runs the same shell. The container is optional. Details are in [docs/operations.md](docs/operations.md).
+
+## Layout
+
+```text
+README.md
+CMakeLists.txt              ESP-IDF project entry
+sdkconfig.defaults          ESP32 target and the main-task stack
+main/                       app_main logs the board profile
+docs/                       specification
+flake.nix                   development shell
+.devcontainer/              optional Ubuntu 26.04 session on the host Nix
+.vscode/                    terminal profile and required extensions
+.cursor/                    Cursor rules and the agent hook
+tmp/                        local design scratch (not tracked)
+```
+
+The license is Apache 2.0.

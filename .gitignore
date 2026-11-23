@@ -1,0 +1,21 @@
+# Design scratch. The specification that other people read lives in docs/.
+/tmp/
+
+# Nix
+/result
+/result-*
+.direnv/
+
+# ESP-IDF build output for this image.
+/build/
+/sdkconfig
+/sdkconfig.old
+/managed_components/
+/dependencies.lock
+.venv
+
+# Secrets, when a later phase has any. There is no env.example yet.
+.env
+
+# Written by the devcontainer initializeCommand.
+.devcontainer/host-user

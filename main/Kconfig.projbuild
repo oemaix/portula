@@ -1,0 +1,25 @@
+menu "Portula"
+
+choice PORTULA_BOARD
+    prompt "Board profile"
+    default PORTULA_BOARD_UNSET
+    help
+        One image, one profile per build (D-0004). The first boards are
+        the Core Basic stack and the ESP32-A1S kit. Atom Lite stays
+        unbuilt until that middle board exists (D-0003).
+
+config PORTULA_BOARD_UNSET
+    bool "Unset"
+
+config PORTULA_BOARD_CORE_BASIC
+    bool "M5 Core Basic (2018.3) + M5 Audio + M5 GO Bottom"
+
+config PORTULA_BOARD_A1S
+    bool "ESP32-A1S kit"
+
+config PORTULA_BOARD_ATOM_LITE
+    bool "M5 Atom Lite stack"
+
+endchoice
+
+endmenu
