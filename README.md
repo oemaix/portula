@@ -78,8 +78,8 @@ docs/                       specification
 docs/3rd-party/             vendor datasheets and schematics (not tracked)
 flake.nix                   development shell
 .devcontainer/              optional Ubuntu 26.04 session on the host Nix
-.vscode/                    terminal profile and required extensions
-.cursor/                    Cursor rules and the agent hook
+.vscode/                    local editor profile (not tracked)
+.cursor/                    local Cursor rules and hook (not tracked)
 tmp/                        local design scratch (not tracked)
 ```
 

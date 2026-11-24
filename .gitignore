@@ -1,6 +1,10 @@
 # Design scratch. The specification that other people read lives in docs/.
 /tmp/
 
+# Local IDE files. The specification stays in docs/.
+/.cursor/
+/.vscode/
+
 # Nix
 /result
 /result-*

@@ -182,13 +182,13 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not wrap a command that already contains `nix develop -c`, and do not enter a second devshell when `IN_NIX_SHELL` is set.
-- **Why:** The agent hook runs on every Shell command ([D-0013](decisions.md#d-0013-cursor-files)). Nesting two devshells hides the command.
+- **Why:** On a machine that has the local agent hook, it runs on every Shell command ([D-0028](decisions.md#d-0028-ide-files)). Nesting two devshells hides the command.
 
 ### P-0030 Cursor text
 
 - **Status:** Open
 - **Avoid:** Do not put the only copy of a decision, a pitfall, or an operational step under `.cursor/`.
-- **Why:** Other participants may not use Cursor. The rules and the hook are tracked so a clone has them ([D-0013](decisions.md#d-0013-cursor-files)). They point at `docs/`. They do not replace it.
+- **Why:** Other participants may not use Cursor. `.cursor/` and `.vscode/` are gitignored ([D-0028](decisions.md#d-0028-ide-files)). They point at `docs/`. They do not replace it.
 
 ### P-0031 Untracked flake
 

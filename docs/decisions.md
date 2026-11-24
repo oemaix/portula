@@ -18,7 +18,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0010](#d-0010-license) | Decided | Apache License 2.0 |
 | [D-0011](#d-0011-devcontainer) | Decided | Optional Ubuntu 26.04 session, three host profiles |
 | [D-0012](#d-0012-python) | Decided | No project Python in the flake |
-| [D-0013](#d-0013-cursor-files) | Decided | Rules and the hook are tracked; the spec is `docs/` |
+| [D-0013](#d-0013-cursor-files) | Decided | Spec stays `docs/`. Tracking replaced by [D-0028](#d-0028-ide-files) |
 | [D-0014](#d-0014-jacks) | Decided | Confirm each jack before selecting a codec mux |
 | [D-0015](#d-0015-gitignore) | Decided | Scratch, vendor copies, build output, and `.env` stay untracked |
 | [D-0016](#d-0016-core-basic-map) | Decided | 2018.03 Core: M144 side A, one cell in the GO Bottom |
@@ -33,6 +33,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0025](#d-0025-network-renderer) | Undecided | AirPlay and DLNA roles for the renderer |
 | [D-0026](#d-0026-audio-kit-screen) | Decided | Waveshare 2.4inch LCD on the Audio Kit |
 | [D-0027](#d-0027-github-checks) | Decided | GitHub runs the host suite, then builds the image |
+| [D-0028](#d-0028-ide-files) | Decided | `.cursor/` and `.vscode/` stay local |
 
 ## Decided
 
@@ -123,9 +124,9 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0013 Cursor files
 
 - **Status:** Decided
-- **Choice:** `.cursor/rules/` and `.cursor/hooks/` are part of this tree. Decisions, pitfalls, and operational steps live in `docs/`. A rule only points at them.
+- **Choice:** Decisions, pitfalls, and operational steps live in `docs/`. A rule only points at them. On 2026-11-23 the rules and the hook were part of this tree. [D-0028](#d-0028-ide-files) replaced that tracking choice.
 - **Source:** Project decision, 2026-11-23. Porta gitignored `.cursor/` because a bootstrap skill held the hook. This tree has no such skill, and the hook was requested in the skeleton.
-- **Consequence:** [P-0030](pitfalls.md#p-0030-cursor-text). A fresh clone has the hook.
+- **Consequence:** [P-0030](pitfalls.md#p-0030-cursor-text).
 
 ### D-0014 Jacks
 
@@ -137,8 +138,8 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0015 Gitignore
 
 - **Status:** Decided
-- **Choice:** `tmp/`, `docs/3rd-party/`, the ESP-IDF build directory, `sdkconfig`, `managed_components`, `.venv`, and `.env` are untracked. `tmp/design-notes/` remains scratch and decides nothing. Vendor datasheets and schematics go in `docs/3rd-party/`. The facts a profile needs are written into `docs/` in the same change.
-- **Source:** The Porta and Postern ignore rules, kept on 2026-11-23. `docs/3rd-party/` was added on 2026-11-24 for the board documents. There is no `.env` yet and no `env.example`.
+- **Choice:** `tmp/`, `docs/3rd-party/`, the ESP-IDF build directory, `sdkconfig`, `managed_components`, `.venv`, `.env`, `.cursor/`, and `.vscode/` are untracked. `tmp/design-notes/` remains scratch and decides nothing. Vendor datasheets and schematics go in `docs/3rd-party/`. The facts a profile needs are written into `docs/` in the same change.
+- **Source:** The Porta and Postern ignore rules, kept on 2026-11-23. `docs/3rd-party/` was added on 2026-11-24 for the board documents. There is no `.env` yet and no `env.example`. `.cursor/` and `.vscode/` were added on 2026-11-25 ([D-0028](#d-0028-ide-files)).
 - **Consequence:** Do not store a specification only under `tmp/` or only under `docs/3rd-party/`.
 
 ### D-0024 Branch and commit names
@@ -146,7 +147,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** A topic branch is `category/short-topic`. The default branch is `main` and has no prefix. A commit subject is `type: summary`. Categories and types are listed in [operations](operations.md#git).
 - **Source:** Project decision, 2026-11-23. The form comes from the earlier trees. Their categories, release-train names, and product names were not kept.
-- **Consequence:** `.cursor/rules/branches.mdc` and `.cursor/rules/commits.mdc`.
+- **Consequence:** The Git section of [operations](operations.md#git).
 
 ### D-0016 Core Basic map
 
@@ -175,6 +176,13 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Choice:** The check is GitHub Actions on hosted Ubuntu. The runner installs Nix, enters `nix develop`, and runs `test/run`. That command runs the host suite, then `idf.py build` for target `esp32`. A green check is not a listening test. Vulnerability reports use GitHub private reporting. Contributions are under Apache 2.0. The remote stays open ([D-0023](#d-0023-remote)).
 - **Source:** Project request, 2026-11-25, before the first push.
 - **Consequence:** [operations](operations.md), `CONTRIBUTING.md`, `SECURITY.md`, `test/run`, `.github/workflows/test.yml`. [P-0058](pitfalls.md#p-0058-runner-namespace), [P-0059](pitfalls.md#p-0059-host-suite).
+
+### D-0028 IDE files
+
+- **Status:** Decided
+- **Choice:** `.cursor/` and `.vscode/` stay on the machine that uses them. They are gitignored. A clone does not contain the rules, the hook, or the editor profile. Decisions, pitfalls, and operational steps stay in `docs/`.
+- **Source:** Project request, 2026-11-25, before the first push. This replaces the tracking choice in [D-0013](#d-0013-cursor-files).
+- **Consequence:** `.gitignore`. [operations](operations.md). [P-0030](pitfalls.md#p-0030-cursor-text).
 
 ## Undecided
 

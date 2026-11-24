@@ -77,7 +77,7 @@ Each profile adds `SYS_ADMIN` and `seccomp=unconfined` so `idf.py` can create it
 
 ## Editor
 
-`.vscode/settings.json` defines **Nix Develop** as a login `zsh` that runs `nix develop`. The image installs that `zsh`. The flake does not. `/usr/local/bin/nix` runs the host client and does not put the NixOS userland on `PATH`. Do not start an interactive devshell zsh with no startup file ([P-0043](pitfalls.md#p-0043-zsh)).
+`.vscode/` is local and gitignored ([D-0028](decisions.md#d-0028-ide-files)). A local `settings.json` defines **Nix Develop** as a login `zsh` that runs `nix develop`. The image installs that `zsh`. The flake does not. `/usr/local/bin/nix` runs the host client and does not put the NixOS userland on `PATH`. Do not start an interactive devshell zsh with no startup file ([P-0043](pitfalls.md#p-0043-zsh)).
 
 Required extensions ([D-0011](decisions.md#d-0011-devcontainer)):
 
@@ -95,7 +95,7 @@ The Espressif VS Code extension is not required. The shell already provides `idf
 
 ## Agent hook
 
-`.cursor/hooks.json` is tracked ([D-0013](decisions.md#d-0013-cursor-files)). It rewrites agent shell commands into `nix develop` unless `IN_NIX_SHELL` is already set or the command already contains `nix develop -c` ([P-0029](pitfalls.md#p-0029-hook-reentry)). The script is `.cursor/hooks/nix-develop.py`. It is standard-library Python. The process that launches it supplies `python3`.
+`.cursor/` is local and gitignored ([D-0028](decisions.md#d-0028-ide-files)). A clone has no hook. On a machine that keeps the local hook, `hooks.json` rewrites agent shell commands into `nix develop` unless `IN_NIX_SHELL` is already set or the command already contains `nix develop -c` ([P-0029](pitfalls.md#p-0029-hook-reentry)). The script is `.cursor/hooks/nix-develop.py`. It is standard-library Python. The process that launches it supplies `python3`.
 
 The hook is `preToolUse` on the Shell tool. `beforeShellExecution` cannot change the command, so the hook is not attached there.
 
@@ -110,7 +110,7 @@ The printed command contains `IN_NIX_SHELL` and `nix develop -c`. A command that
 
 ## Rules
 
-The rules under `.cursor/rules/` apply in every session. They point at this suite. They are not a second copy of it ([P-0030](pitfalls.md#p-0030-cursor-text)).
+On a machine that keeps `.cursor/rules/`, those files apply in every session. They point at this suite. They are not a second copy of it ([P-0030](pitfalls.md#p-0030-cursor-text)).
 
 ## GitHub
 
