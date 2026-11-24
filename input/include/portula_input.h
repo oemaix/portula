@@ -18,12 +18,7 @@
 
 #include <stdbool.h>
 
-typedef enum {
-    PORTULA_ACTION_PREVIOUS = 1,
-    PORTULA_ACTION_NEXT,
-    PORTULA_ACTION_ACTIVATE,
-    PORTULA_ACTION_BACK,
-} portula_action_t;
+#include "portula_logic.h"
 
 typedef void (*portula_input_cb_t)(portula_action_t action, void *ctx);
 typedef void (*portula_wake_cb_t)(void *ctx);

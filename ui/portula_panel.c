@@ -26,13 +26,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "portula_font.h"
+#include "portula_logic.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "portula-panel";
 
-#define PANEL_W 320
-#define PANEL_H 240
-#define SCRATCH_BYTES 8192
+#define PANEL_W PORTULA_PANEL_W
+#define PANEL_H PORTULA_PANEL_H
+#define SCRATCH_BYTES PORTULA_SCRATCH_BYTES
 
 /* The one scratch buffer. The panel task is the only caller (P-0018). */
 static uint8_t s_scratch[SCRATCH_BYTES];
@@ -42,12 +43,12 @@ static int s_bl = -1;
 
 static bool pin_ok(int pin)
 {
-    return pin >= 0 && pin <= 39;
+    return portula_gpio_ok(pin);
 }
 
 static uint16_t swap16(uint16_t color)
 {
-    return (uint16_t)((color << 8) | (color >> 8));
+    return portula_swap16(color);
 }
 
 static void cmd(uint8_t command, const uint8_t *data, size_t len)
@@ -180,31 +181,14 @@ void portula_panel_backlight(bool full)
         return;
     }
     /* Dim is a low duty, not a measured current (D-0022). */
-    uint32_t duty = full ? 255 : 16;
+    uint32_t duty = portula_backlight_duty(full);
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }
 
 static bool clip_rect(int *x, int *y, int *w, int *h)
 {
-    if (*w <= 0 || *h <= 0) {
-        return false;
-    }
-    if (*x < 0) {
-        *w += *x;
-        *x = 0;
-    }
-    if (*y < 0) {
-        *h += *y;
-        *y = 0;
-    }
-    if (*x + *w > PANEL_W) {
-        *w = PANEL_W - *x;
-    }
-    if (*y + *h > PANEL_H) {
-        *h = PANEL_H - *y;
-    }
-    return *w > 0 && *h > 0;
+    return portula_clip_rect(x, y, w, h);
 }
 
 void portula_panel_fill(int x, int y, int w, int h, uint16_t color)
@@ -214,7 +198,7 @@ void portula_panel_fill(int x, int y, int w, int h, uint16_t color)
     }
     uint16_t swapped = swap16(color);
     int line_bytes = w * 2;
-    int rows = SCRATCH_BYTES / line_bytes;
+    int rows = portula_scratch_rows(w);
     if (rows < 1) {
         return;
     }

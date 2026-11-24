@@ -1,0 +1,825 @@
+/*
+ * Copyright 2026 oemaix
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "portula_logic.h"
+
+#include <stdio.h>
+#include <string.h>
+
+bool portula_addr_eq(const uint8_t *a, const uint8_t *b)
+{
+    if (a == NULL || b == NULL) {
+        return false;
+    }
+    return memcmp(a, b, 6) == 0;
+}
+
+bool portula_addr_zero(const uint8_t *a)
+{
+    static const uint8_t zero[6];
+    return a != NULL && memcmp(a, zero, 6) == 0;
+}
+
+void portula_copy_label(char *dst, size_t dst_len, const char *src)
+{
+    size_t i = 0;
+    if (dst == NULL || dst_len == 0) {
+        return;
+    }
+    if (src == NULL) {
+        src = "";
+    }
+    while (i + 1 < dst_len && src[i] != '\0') {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = '\0';
+}
+
+void portula_format_addr(char *dst, size_t dst_len, const uint8_t addr[6])
+{
+    if (dst == NULL || dst_len == 0) {
+        return;
+    }
+    if (addr == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    snprintf(dst, dst_len, "%02x:%02x:%02x:%02x:%02x:%02x",
+             addr[0], addr[1], addr[2], addr[3], addr[4], addr[5]);
+}
+
+void portula_copy_bt_name(char *dst, size_t dst_len, const uint8_t *src, size_t len)
+{
+    size_t n = 0;
+    if (dst == NULL || dst_len == 0) {
+        return;
+    }
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    while (n + 1 < dst_len && n < len && src[n] != '\0') {
+        uint8_t c = src[n];
+        dst[n] = (c >= 32 && c <= 126) ? (char)c : '?';
+        n++;
+    }
+    dst[n] = '\0';
+}
+
+void portula_format_pairing_code(char *dst, size_t dst_len, uint32_t code)
+{
+    if (dst == NULL || dst_len == 0) {
+        return;
+    }
+    snprintf(dst, dst_len, "%06lu", (unsigned long)code);
+}
+
+bool portula_cod_is_audio(uint32_t cod)
+{
+    return ((cod >> 8) & 0x1f) == 0x04;
+}
+
+bool portula_inquiry_keep(bool has_cod, uint32_t cod, bool known)
+{
+    bool audio = has_cod && portula_cod_is_audio(cod);
+    if (!audio && !known) {
+        return false;
+    }
+    if (has_cod && !audio) {
+        return false;
+    }
+    return true;
+}
+
+bool portula_cfm_for_selected(const uint8_t addr[6], const uint8_t expect[6])
+{
+    return portula_addr_eq(addr, expect);
+}
+
+bool portula_accept_legacy_pin(void)
+{
+    return false;
+}
+
+bool portula_accept_passkey(void)
+{
+    return false;
+}
+
+bool portula_cfm_replace(portula_cfm_t *cfm, const uint8_t addr[6], uint32_t code, uint8_t reject_addr[6])
+{
+    bool reject = false;
+    if (cfm == NULL || addr == NULL) {
+        return false;
+    }
+    if (cfm->pending && reject_addr != NULL) {
+        memcpy(reject_addr, cfm->addr, 6);
+        reject = true;
+    }
+    memcpy(cfm->addr, addr, 6);
+    cfm->code = code;
+    cfm->pending = true;
+    return reject;
+}
+
+void portula_cfm_clear(portula_cfm_t *cfm)
+{
+    if (cfm != NULL) {
+        memset(cfm, 0, sizeof(*cfm));
+    }
+}
+
+bool portula_bt_uses_discovery_queue(uint8_t kind)
+{
+    return kind == PORTULA_BT_FOUND;
+}
+
+bool portula_bt_drop_is_reported(uint8_t kind)
+{
+    return !portula_bt_uses_discovery_queue(kind);
+}
+
+bool portula_accept_wanted(const uint8_t *addr, const uint8_t *wanted)
+{
+    return portula_addr_eq(addr, wanted);
+}
+
+bool portula_a2d_init_ok(int state)
+{
+    return state == PORTULA_A2D_INIT_SUCCESS;
+}
+
+bool portula_sep_reg_ok(int state)
+{
+    return state == PORTULA_SEP_REG_SUCCESS;
+}
+
+bool portula_encoder_stop_result(bool task_alive, bool *stop_flag)
+{
+    if (stop_flag == NULL) {
+        return !task_alive;
+    }
+    if (task_alive) {
+        *stop_flag = true;
+        return false;
+    }
+    *stop_flag = false;
+    return true;
+}
+
+int portula_peer_remember(portula_peer_store_t *store, const uint8_t addr[6], const char *name, int8_t rssi, bool rssi_known)
+{
+    if (store == NULL || addr == NULL) {
+        return 0;
+    }
+    for (uint8_t i = 0; i < store->count; i++) {
+        if (!portula_addr_eq(store->item[i].addr, addr)) {
+            continue;
+        }
+        if (name != NULL && name[0] != '\0') {
+            portula_copy_label(store->item[i].name, PORTULA_LABEL_LEN, name);
+        }
+        if (rssi_known) {
+            store->item[i].rssi = rssi;
+            store->item[i].rssi_known = true;
+        }
+        return 1;
+    }
+    if (store->count >= PORTULA_PEER_MAX) {
+        return 0;
+    }
+    portula_peer_slot_t *slot = &store->item[store->count++];
+    memset(slot, 0, sizeof(*slot));
+    memcpy(slot->addr, addr, 6);
+    if (name != NULL && name[0] != '\0') {
+        portula_copy_label(slot->name, PORTULA_LABEL_LEN, name);
+    } else {
+        portula_format_addr(slot->name, PORTULA_LABEL_LEN, addr);
+    }
+    slot->rssi = rssi;
+    slot->rssi_known = rssi_known;
+    return 2;
+}
+
+bool portula_peer_known(const portula_peer_store_t *store, const uint8_t addr[6])
+{
+    if (store == NULL || addr == NULL) {
+        return false;
+    }
+    for (uint8_t i = 0; i < store->count; i++) {
+        if (portula_addr_eq(store->item[i].addr, addr)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const char *portula_peer_name(const portula_peer_store_t *store, const uint8_t addr[6])
+{
+    if (store == NULL || addr == NULL) {
+        return NULL;
+    }
+    for (uint8_t i = 0; i < store->count; i++) {
+        if (portula_addr_eq(store->item[i].addr, addr) && store->item[i].name[0] != '\0') {
+            return store->item[i].name;
+        }
+    }
+    return NULL;
+}
+
+void portula_meter_from_pcm(const int16_t *stereo, int frames, uint8_t bins[PORTULA_METER_BINS], bool *clip)
+{
+    bool clipped = false;
+    if (bins == NULL) {
+        return;
+    }
+    memset(bins, 0, PORTULA_METER_BINS);
+    if (stereo == NULL || frames <= 0) {
+        if (clip != NULL) {
+            *clip = false;
+        }
+        return;
+    }
+    int per = frames / PORTULA_METER_BINS;
+    if (per < 1) {
+        per = 1;
+    }
+    for (int b = 0; b < PORTULA_METER_BINS; b++) {
+        int peak = 0;
+        int begin = b * per;
+        int end = begin + per;
+        if (end > frames) {
+            end = frames;
+        }
+        for (int i = begin; i < end; i++) {
+            for (int ch = 0; ch < 2; ch++) {
+                int sample = stereo[i * 2 + ch];
+                if (sample == -32768) {
+                    sample = 32767;
+                }
+                if (sample < 0) {
+                    sample = -sample;
+                }
+                if (sample > peak) {
+                    peak = sample;
+                }
+                if (sample >= 32760) {
+                    clipped = true;
+                }
+            }
+        }
+        bins[b] = (uint8_t)((peak * 255) / 32767);
+    }
+    if (clip != NULL) {
+        *clip = clipped;
+    }
+}
+
+void portula_downmix(const int16_t *stereo, int16_t *mono, int frames)
+{
+    if (stereo == NULL || mono == NULL || frames <= 0) {
+        return;
+    }
+    for (int i = 0; i < frames; i++) {
+        int32_t sum = (int32_t)stereo[i * 2] + (int32_t)stereo[i * 2 + 1];
+        mono[i] = (int16_t)(sum / 2);
+    }
+}
+
+void portula_zero_pcm(int16_t *stereo, int frames)
+{
+    if (stereo == NULL || frames <= 0) {
+        return;
+    }
+    memset(stereo, 0, (size_t)frames * 2 * sizeof(int16_t));
+}
+
+int portula_clamp_level(int step, int max_step)
+{
+    if (step < 0) {
+        return 0;
+    }
+    if (max_step < 0) {
+        max_step = 0;
+    }
+    if (step > max_step) {
+        return max_step;
+    }
+    return step;
+}
+
+uint8_t portula_cycle_backlight(uint8_t value)
+{
+    return (uint8_t)((value + 1) % 3);
+}
+
+int64_t portula_dim_after_us(uint8_t backlight)
+{
+    if (backlight == PORTULA_BACKLIGHT_30S) {
+        return 30 * 1000000LL;
+    }
+    if (backlight == PORTULA_BACKLIGHT_ALWAYS) {
+        return 0;
+    }
+    return 60 * 1000000LL;
+}
+
+const char *portula_backlight_name(uint8_t value)
+{
+    if (value == PORTULA_BACKLIGHT_30S) {
+        return "30 s";
+    }
+    if (value == PORTULA_BACKLIGHT_ALWAYS) {
+        return "On";
+    }
+    return "60 s";
+}
+
+const char *portula_link_name(int link)
+{
+    if (link == 2) {
+        return "link up";
+    }
+    if (link == 1) {
+        return "link wait";
+    }
+    return "link down";
+}
+
+const char *portula_rate_name(uint32_t hz)
+{
+    if (hz == 48000) {
+        return "48 kHz";
+    }
+    return "44.1 kHz";
+}
+
+int portula_signal_bars(int8_t rssi)
+{
+    if (rssi >= -55) {
+        return 4;
+    }
+    if (rssi >= -65) {
+        return 3;
+    }
+    if (rssi >= -75) {
+        return 2;
+    }
+    return 1;
+}
+
+int portula_nav_rows(portula_screen_t screen, int peer_count)
+{
+    if (peer_count < 0) {
+        peer_count = 0;
+    }
+    if (screen == PORTULA_SCREEN_MENU || screen == PORTULA_SCREEN_SETTINGS) {
+        return 2;
+    }
+    if (screen == PORTULA_SCREEN_DEVICES) {
+        return 1 + peer_count;
+    }
+    if (screen == PORTULA_SCREEN_HOME) {
+        return 3;
+    }
+    return 0;
+}
+
+static int wrap_index(int index, int count, int dir)
+{
+    if (count <= 0) {
+        return 0;
+    }
+    index += dir;
+    if (index < 0) {
+        return count - 1;
+    }
+    if (index >= count) {
+        return 0;
+    }
+    return index;
+}
+
+void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing, int peer_count, bool focused_connected)
+{
+    if (nav == NULL) {
+        return;
+    }
+    nav->cmd = PORTULA_NAV_NONE;
+    nav->level_delta = 0;
+    nav->peer_index = -1;
+    if (pairing) {
+        if (action == PORTULA_ACTION_ACTIVATE) {
+            nav->cmd = PORTULA_NAV_PAIR_YES;
+        } else if (action == PORTULA_ACTION_BACK) {
+            nav->cmd = PORTULA_NAV_PAIR_NO;
+        }
+        return;
+    }
+    if (nav->screen == PORTULA_SCREEN_HOME && nav->captured) {
+        if (action == PORTULA_ACTION_PREVIOUS) {
+            nav->cmd = PORTULA_NAV_LEVEL;
+            nav->level_delta = -1;
+        } else if (action == PORTULA_ACTION_NEXT) {
+            nav->cmd = PORTULA_NAV_LEVEL;
+            nav->level_delta = 1;
+        } else if (action == PORTULA_ACTION_ACTIVATE) {
+            nav->cmd = PORTULA_NAV_MUTE;
+        } else if (action == PORTULA_ACTION_BACK) {
+            nav->captured = false;
+        }
+        return;
+    }
+    if (action == PORTULA_ACTION_BACK) {
+        if (nav->screen == PORTULA_SCREEN_DIAG) {
+            nav->screen = PORTULA_SCREEN_SETTINGS;
+        } else if (nav->screen != PORTULA_SCREEN_HOME) {
+            nav->screen = PORTULA_SCREEN_HOME;
+            nav->focus = 0;
+        }
+        nav->captured = false;
+        return;
+    }
+    int count = portula_nav_rows(nav->screen, peer_count);
+    if (action == PORTULA_ACTION_PREVIOUS) {
+        nav->focus = wrap_index(nav->focus, count, -1);
+        return;
+    }
+    if (action == PORTULA_ACTION_NEXT) {
+        nav->focus = wrap_index(nav->focus, count, 1);
+        return;
+    }
+    if (action != PORTULA_ACTION_ACTIVATE) {
+        return;
+    }
+    if (nav->screen == PORTULA_SCREEN_HOME) {
+        if (nav->focus == 0) {
+            nav->screen = PORTULA_SCREEN_MENU;
+            nav->focus = 0;
+        } else if (nav->focus == 1) {
+            nav->screen = PORTULA_SCREEN_DEVICES;
+            nav->focus = 0;
+        } else {
+            nav->captured = true;
+        }
+        return;
+    }
+    if (nav->screen == PORTULA_SCREEN_MENU) {
+        if (nav->focus == 0) {
+            nav->cmd = PORTULA_NAV_LINE_BT;
+            nav->screen = PORTULA_SCREEN_HOME;
+            nav->focus = 0;
+        } else {
+            nav->screen = PORTULA_SCREEN_SETTINGS;
+            nav->focus = 0;
+        }
+        return;
+    }
+    if (nav->screen == PORTULA_SCREEN_SETTINGS) {
+        if (nav->focus == 0) {
+            nav->cmd = PORTULA_NAV_BACKLIGHT;
+        } else {
+            nav->screen = PORTULA_SCREEN_DIAG;
+            nav->focus = 0;
+        }
+        return;
+    }
+    if (nav->screen == PORTULA_SCREEN_DEVICES) {
+        if (nav->focus == 0) {
+            nav->cmd = PORTULA_NAV_INQUIRY;
+            return;
+        }
+        int index = nav->focus - 1;
+        if (index >= 0 && index < peer_count) {
+            nav->peer_index = index;
+            nav->cmd = focused_connected ? PORTULA_NAV_DISCONNECT : PORTULA_NAV_CONNECT;
+        }
+    }
+}
+
+portula_key_out_t portula_key_poll(portula_key_state_t *key, bool pressed, int64_t now, bool dimmed, bool captured, portula_action_t *emitted)
+{
+    if (key == NULL) {
+        return PORTULA_KEY_NONE;
+    }
+    if (pressed && !key->down) {
+        key->down = true;
+        key->down_at = now;
+        key->long_sent = false;
+        key->repeated = false;
+        key->next_repeat = now + PORTULA_REPEAT_FIRST_US;
+        if (dimmed) {
+            key->swallow = true;
+            return PORTULA_KEY_WAKE;
+        }
+        key->swallow = false;
+        return PORTULA_KEY_NONE;
+    }
+    if (!pressed && key->down) {
+        key->down = false;
+        if (key->swallow) {
+            key->swallow = false;
+            return PORTULA_KEY_NONE;
+        }
+        if (!key->long_sent && !key->repeated && emitted != NULL) {
+            *emitted = key->action;
+            return PORTULA_KEY_EMIT;
+        }
+        return PORTULA_KEY_NONE;
+    }
+    if (!pressed || key->swallow) {
+        return PORTULA_KEY_NONE;
+    }
+    if (key->action == PORTULA_ACTION_ACTIVATE && !key->long_sent &&
+        now - key->down_at >= PORTULA_LONG_US) {
+        key->long_sent = true;
+        if (emitted != NULL) {
+            *emitted = PORTULA_ACTION_BACK;
+        }
+        return PORTULA_KEY_EMIT;
+    }
+    if (captured && !key->long_sent &&
+        (key->action == PORTULA_ACTION_PREVIOUS || key->action == PORTULA_ACTION_NEXT) &&
+        now >= key->next_repeat) {
+        key->repeated = true;
+        key->next_repeat = now + PORTULA_REPEAT_NEXT_US;
+        if (emitted != NULL) {
+            *emitted = key->action;
+        }
+        return PORTULA_KEY_EMIT;
+    }
+    return PORTULA_KEY_NONE;
+}
+
+void portula_media_cancel(portula_media_t *media)
+{
+    if (media == NULL) {
+        return;
+    }
+    media->due = 0;
+    media->tries = 0;
+    media->busy = false;
+}
+
+portula_media_step_t portula_media_kick(portula_media_t *media, bool have_link, bool audio)
+{
+    if (media == NULL || !have_link || audio) {
+        return PORTULA_MEDIA_IDLE;
+    }
+    media->busy = true;
+    return PORTULA_MEDIA_CHECK;
+}
+
+portula_media_step_t portula_media_fail_later(portula_media_t *media, bool have_link, bool audio, int64_t now)
+{
+    if (media == NULL) {
+        return PORTULA_MEDIA_IDLE;
+    }
+    media->busy = false;
+    if (!have_link || audio) {
+        return PORTULA_MEDIA_IDLE;
+    }
+    if (media->tries >= PORTULA_MEDIA_RETRY_MAX) {
+        return PORTULA_MEDIA_EXHAUSTED;
+    }
+    media->tries++;
+    media->due = now + PORTULA_MEDIA_RETRY_US;
+    return PORTULA_MEDIA_IDLE;
+}
+
+portula_media_step_t portula_media_poll(portula_media_t *media, bool have_link, bool audio, int64_t now)
+{
+    if (media == NULL || media->due == 0 || media->busy) {
+        return PORTULA_MEDIA_IDLE;
+    }
+    if (now < media->due) {
+        return PORTULA_MEDIA_IDLE;
+    }
+    media->due = 0;
+    return portula_media_kick(media, have_link, audio);
+}
+
+portula_media_step_t portula_media_on_ack(portula_media_t *media, bool have_link, bool audio, uint8_t cmd, uint8_t status, int64_t now)
+{
+    if (media == NULL) {
+        return PORTULA_MEDIA_IDLE;
+    }
+    media->busy = false;
+    if (!have_link) {
+        return PORTULA_MEDIA_IDLE;
+    }
+    if (cmd == PORTULA_MEDIA_CMD_CHECK && status == PORTULA_MEDIA_ACK_SUCCESS) {
+        media->busy = true;
+        return PORTULA_MEDIA_START;
+    }
+    if (cmd == PORTULA_MEDIA_CMD_START && status == PORTULA_MEDIA_ACK_SUCCESS) {
+        media->tries = 0;
+        return PORTULA_MEDIA_IDLE;
+    }
+    return portula_media_fail_later(media, have_link, audio, now);
+}
+
+void portula_sbc_local_caps(portula_sbc_caps_t *caps)
+{
+    if (caps == NULL) {
+        return;
+    }
+    caps->seid = 0;
+    caps->samp_freq = (uint8_t)(PORTULA_SBC_SF_44 | PORTULA_SBC_SF_48);
+    caps->ch_mode = (uint8_t)(PORTULA_SBC_CH_STEREO | PORTULA_SBC_CH_JOINT);
+    caps->block_len = (uint8_t)(PORTULA_SBC_BLK_16 | PORTULA_SBC_BLK_12 | PORTULA_SBC_BLK_8 | PORTULA_SBC_BLK_4);
+    caps->num_subbands = PORTULA_SBC_SUB_8;
+    caps->alloc_mthd = PORTULA_SBC_ALLOC_LOUD;
+    caps->min_bitpool = 2;
+    caps->max_bitpool = 35;
+}
+
+uint32_t portula_rate_from_sbc(bool is_sbc, uint8_t samp_freq)
+{
+    if (!is_sbc) {
+        return 44100;
+    }
+    if ((samp_freq & PORTULA_SBC_SF_48) && !(samp_freq & PORTULA_SBC_SF_44)) {
+        return 48000;
+    }
+    return 44100;
+}
+
+int portula_sbc_blocks(uint8_t mask)
+{
+    if (mask & PORTULA_SBC_BLK_16) {
+        return 16;
+    }
+    if (mask & PORTULA_SBC_BLK_12) {
+        return 12;
+    }
+    if (mask & PORTULA_SBC_BLK_8) {
+        return 8;
+    }
+    return 4;
+}
+
+void portula_sbc_choose(portula_sbc_choice_t *out, bool is_sbc, uint8_t samp_freq, uint8_t ch_mode, uint8_t block_len, uint8_t num_subbands, uint8_t alloc_mthd, uint8_t max_bitpool)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->sample_hz = portula_rate_from_sbc(is_sbc, samp_freq);
+    out->blocks = portula_sbc_blocks(block_len);
+    out->subbands = (num_subbands & PORTULA_SBC_SUB_4) && !(num_subbands & PORTULA_SBC_SUB_8) ? 4 : 8;
+    out->frames = out->blocks * out->subbands;
+    out->bitpool = max_bitpool;
+    if (out->bitpool < 2 || out->bitpool > 53) {
+        out->bitpool = 35;
+    }
+    if (ch_mode & PORTULA_SBC_CH_JOINT) {
+        out->channel = PORTULA_SBC_MODE_JOINT;
+    } else if (ch_mode & PORTULA_SBC_CH_STEREO) {
+        out->channel = PORTULA_SBC_MODE_STEREO;
+    } else if (ch_mode & PORTULA_SBC_CH_DUAL) {
+        out->channel = PORTULA_SBC_MODE_DUAL;
+    } else {
+        out->channel = PORTULA_SBC_MODE_MONO;
+        out->mono = true;
+    }
+    if ((alloc_mthd & PORTULA_SBC_ALLOC_SNR) && !(alloc_mthd & PORTULA_SBC_ALLOC_LOUD)) {
+        out->alloc = PORTULA_SBC_SNR;
+    } else {
+        out->alloc = PORTULA_SBC_LOUDNESS;
+    }
+}
+
+uint8_t portula_gain_max(void)
+{
+    return PORTULA_GAIN_MAX;
+}
+
+uint8_t portula_gain_clamp(uint8_t step)
+{
+    if (step > PORTULA_GAIN_MAX) {
+        return PORTULA_GAIN_MAX;
+    }
+    return step;
+}
+
+uint8_t portula_pga_reg(uint8_t step)
+{
+    step = portula_gain_clamp(step);
+    return (uint8_t)((step << 4) | step);
+}
+
+uint8_t portula_adc_ctrl(bool muted)
+{
+    return muted ? 0x34 : 0x30;
+}
+
+uint8_t portula_es8388_adc_power(void)
+{
+    return 0x00;
+}
+
+bool portula_rate_ok(uint32_t hz)
+{
+    return hz == 44100 || hz == 48000;
+}
+
+int portula_es8388_writes(uint8_t gain, bool muted, portula_codec_write_t *out, int cap)
+{
+    if (out == NULL || cap < 16) {
+        return -1;
+    }
+    uint8_t pga = portula_pga_reg(gain);
+    uint8_t adc = portula_adc_ctrl(muted);
+    const portula_codec_write_t seq[16] = {
+        {0x00, 0x80, 5},
+        {0x00, 0x17, 50},
+        {0x00, 0x16, 0},
+        {0x01, 0x00, 0},
+        {0x02, 0x45, 0},
+        {0x08, 0x00, 0},
+        {0x04, 0xC0, 0},
+        {0x0C, 0x0C, 0},
+        {0x0D, 0x02, 0},
+        {0x0A, 0x00, 0},
+        {0x0B, 0x00, 0},
+        {0x09, pga, 0},
+        {0x10, 0x00, 0},
+        {0x11, 0x00, 0},
+        {0x12, 0x00, 0},
+        {0x0F, adc, 0},
+    };
+    memcpy(out, seq, sizeof(seq));
+    return 16;
+}
+
+bool portula_nvs_erase_before_retry(int32_t err)
+{
+    return err == PORTULA_NVS_NO_FREE_PAGES || err == PORTULA_NVS_NEW_VERSION;
+}
+
+bool portula_gpio_ok(int pin)
+{
+    return pin >= 0 && pin <= 39;
+}
+
+uint16_t portula_swap16(uint16_t color)
+{
+    return (uint16_t)((color << 8) | (color >> 8));
+}
+
+uint32_t portula_backlight_duty(bool full)
+{
+    return full ? PORTULA_BACKLIGHT_DUTY_FULL : PORTULA_BACKLIGHT_DUTY_DIM;
+}
+
+bool portula_clip_rect(int *x, int *y, int *w, int *h)
+{
+    if (x == NULL || y == NULL || w == NULL || h == NULL) {
+        return false;
+    }
+    if (*w <= 0 || *h <= 0) {
+        return false;
+    }
+    if (*x < 0) {
+        *w += *x;
+        *x = 0;
+    }
+    if (*y < 0) {
+        *h += *y;
+        *y = 0;
+    }
+    if (*x + *w > PORTULA_PANEL_W) {
+        *w = PORTULA_PANEL_W - *x;
+    }
+    if (*y + *h > PORTULA_PANEL_H) {
+        *h = PORTULA_PANEL_H - *y;
+    }
+    return *w > 0 && *h > 0;
+}
+
+int portula_scratch_rows(int width)
+{
+    if (width <= 0) {
+        return 0;
+    }
+    int line_bytes = width * 2;
+    if (line_bytes <= 0 || line_bytes > PORTULA_SCRATCH_BYTES) {
+        return 0;
+    }
+    return PORTULA_SCRATCH_BYTES / line_bytes;
+}

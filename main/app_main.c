@@ -19,6 +19,7 @@
 #include "nvs_flash.h"
 
 #include "portula_bridge.h"
+#include "portula_logic.h"
 #include "portula_ui.h"
 
 static const char *TAG = "portula";
@@ -39,7 +40,7 @@ static void log_profile(void)
 static esp_err_t nvs_open_store(void)
 {
     esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    if (portula_nvs_erase_before_retry((int32_t)err)) {
         err = nvs_flash_erase();
         if (err != ESP_OK) {
             return err;

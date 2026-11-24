@@ -46,24 +46,9 @@ static TaskHandle_t s_enc_task;
 static volatile bool s_enc_stop;
 static esp_a2d_mcc_t s_enc_mcc;
 
-static bool addr_eq(const uint8_t *a, const uint8_t *b)
-{
-    return memcmp(a, b, 6) == 0;
-}
-
 static void copy_name(char *dst, const uint8_t *src, size_t len)
 {
-    size_t n = 0;
-    if (src == NULL) {
-        dst[0] = '\0';
-        return;
-    }
-    while (n < 47 && n < len && src[n] != '\0') {
-        uint8_t c = src[n];
-        dst[n] = (c >= 32 && c <= 126) ? (char)c : '?';
-        n++;
-    }
-    dst[n] = '\0';
+    portula_copy_bt_name(dst, PORTULA_LABEL_LEN, src, len);
 }
 
 static bool post_evt(const portula_bt_evt_t *evt)
@@ -118,10 +103,10 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         post_evt(&evt);
         break;
     case ESP_BT_GAP_PIN_REQ_EVT:
-        esp_bt_gap_pin_reply(param->pin_req.bda, false, 0, NULL);
+        esp_bt_gap_pin_reply(param->pin_req.bda, portula_accept_legacy_pin(), 0, NULL);
         break;
     case ESP_BT_GAP_CFM_REQ_EVT: {
-        if (!addr_eq(param->cfm_req.bda, s_expect)) {
+        if (!portula_cfm_for_selected(param->cfm_req.bda, s_expect)) {
             esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, false);
             break;
         }
@@ -134,7 +119,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         break;
     }
     case ESP_BT_GAP_KEY_REQ_EVT:
-        esp_bt_gap_ssp_passkey_reply(param->key_req.bda, false, 0);
+        esp_bt_gap_ssp_passkey_reply(param->key_req.bda, portula_accept_passkey(), 0);
         break;
     default:
         break;
@@ -148,13 +133,13 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
 
     switch (event) {
     case ESP_A2D_PROF_STATE_EVT:
-        s_wait_ok = param->a2d_prof_stat.init_state == ESP_A2D_INIT_SUCCESS ? 1 : 0;
+        s_wait_ok = portula_a2d_init_ok((int)param->a2d_prof_stat.init_state) ? 1 : 0;
         if (s_prof != NULL) {
             xSemaphoreGive(s_prof);
         }
         break;
     case ESP_A2D_SEP_REG_STATE_EVT:
-        if (param->a2d_sep_reg_stat.reg_state != ESP_A2D_SEP_REG_SUCCESS) {
+        if (!portula_sep_reg_ok((int)param->a2d_sep_reg_stat.reg_state)) {
             ESP_LOGE(TAG, "sbc sep register %d", (int)param->a2d_sep_reg_stat.reg_state);
             s_wait_ok = 0;
         } else {
@@ -260,22 +245,23 @@ bool portula_a2dp_start(void)
         return false;
     }
 
+    portula_sbc_caps_t caps;
+    portula_sbc_local_caps(&caps);
     esp_a2d_mcc_t mcc = {
         .type = ESP_A2D_MCT_SBC,
         .cie.sbc_info = {
-            .samp_freq = ESP_A2D_SBC_CIE_SF_44K | ESP_A2D_SBC_CIE_SF_48K,
-            .ch_mode = ESP_A2D_SBC_CIE_CH_MODE_STEREO | ESP_A2D_SBC_CIE_CH_MODE_JOINT_STEREO,
-            .block_len = ESP_A2D_SBC_CIE_BLOCK_LEN_16 | ESP_A2D_SBC_CIE_BLOCK_LEN_12 |
-                         ESP_A2D_SBC_CIE_BLOCK_LEN_8 | ESP_A2D_SBC_CIE_BLOCK_LEN_4,
-            .num_subbands = ESP_A2D_SBC_CIE_NUM_SUBBANDS_8,
-            .alloc_mthd = ESP_A2D_SBC_CIE_ALLOC_MTHD_LOUDNESS,
-            .min_bitpool = 2,
-            .max_bitpool = 35,
+            .samp_freq = caps.samp_freq,
+            .ch_mode = caps.ch_mode,
+            .block_len = caps.block_len,
+            .num_subbands = caps.num_subbands,
+            .alloc_mthd = caps.alloc_mthd,
+            .min_bitpool = caps.min_bitpool,
+            .max_bitpool = caps.max_bitpool,
         },
     };
     s_wait_ok = 0;
     xSemaphoreTake(s_prof, 0);
-    if (esp_a2d_source_register_stream_endpoint(0, &mcc) != ESP_OK || !wait_prof()) {
+    if (esp_a2d_source_register_stream_endpoint(caps.seid, &mcc) != ESP_OK || !wait_prof()) {
         ESP_LOGE(TAG, "sbc endpoint failed");
         portula_a2dp_shutdown();
         return false;
@@ -374,45 +360,18 @@ void portula_a2dp_read_name(const uint8_t addr[6])
 
 uint32_t portula_a2dp_rate_from_mcc(const esp_a2d_mcc_t *mcc)
 {
-    if (mcc == NULL || mcc->type != ESP_A2D_MCT_SBC) {
-        return 44100;
+    if (mcc == NULL) {
+        return portula_rate_from_sbc(false, 0);
     }
-    if ((mcc->cie.sbc_info.samp_freq & ESP_A2D_SBC_CIE_SF_48K) &&
-        !(mcc->cie.sbc_info.samp_freq & ESP_A2D_SBC_CIE_SF_44K)) {
-        return 48000;
-    }
-    return 44100;
-}
-
-static int pick_blocks(uint8_t mask)
-{
-    if (mask & ESP_A2D_SBC_CIE_BLOCK_LEN_16) {
-        return 16;
-    }
-    if (mask & ESP_A2D_SBC_CIE_BLOCK_LEN_12) {
-        return 12;
-    }
-    if (mask & ESP_A2D_SBC_CIE_BLOCK_LEN_8) {
-        return 8;
-    }
-    return 4;
-}
-
-static void downmix(const int16_t *stereo, int16_t *mono, int frames)
-{
-    for (int i = 0; i < frames; i++) {
-        int32_t sum = (int32_t)stereo[i * 2] + (int32_t)stereo[i * 2 + 1];
-        mono[i] = (int16_t)(sum / 2);
-    }
+    return portula_rate_from_sbc(mcc->type == ESP_A2D_MCT_SBC, mcc->cie.sbc_info.samp_freq);
 }
 
 static void meter_and_maybe_mute(int16_t *stereo, int frames)
 {
     portula_bridge_note_pcm(stereo, frames);
-    if (!portula_codec_muted()) {
-        return;
+    if (portula_codec_muted()) {
+        portula_zero_pcm(stereo, frames);
     }
-    memset(stereo, 0, (size_t)frames * 2 * sizeof(int16_t));
 }
 
 static void send_frame(const uint8_t *data, uint16_t len, uint32_t *timestamp, int samples)
@@ -446,34 +405,25 @@ static void encoder_task(void *arg)
     (void)arg;
     const esp_a2d_mcc_t *mcc = &s_enc_mcc;
     const esp_a2d_cie_sbc_t *sbc_cie = &mcc->cie.sbc_info;
-    int blocks = pick_blocks(sbc_cie->block_len);
-    int subbands = (sbc_cie->num_subbands & ESP_A2D_SBC_CIE_NUM_SUBBANDS_4) &&
-                           !(sbc_cie->num_subbands & ESP_A2D_SBC_CIE_NUM_SUBBANDS_8)
-                       ? 4
-                       : 8;
-    int frames = blocks * subbands;
-    int bitpool = sbc_cie->max_bitpool;
-    if (bitpool < 2 || bitpool > 53) {
-        bitpool = 35;
-    }
-
+    portula_sbc_choice_t choice;
+    portula_sbc_choose(&choice, mcc->type == ESP_A2D_MCT_SBC, sbc_cie->samp_freq, sbc_cie->ch_mode,
+                       sbc_cie->block_len, sbc_cie->num_subbands, sbc_cie->alloc_mthd, sbc_cie->max_bitpool);
+    int blocks = choice.blocks;
+    int subbands = choice.subbands;
+    int frames = choice.frames;
+    int bitpool = choice.bitpool;
     int ch_mode = ESP_SBC_CH_MODE_STEREO;
-    bool mono = false;
-    if (sbc_cie->ch_mode & ESP_A2D_SBC_CIE_CH_MODE_JOINT_STEREO) {
+    if (choice.channel == PORTULA_SBC_MODE_JOINT) {
         ch_mode = ESP_SBC_CH_MODE_JOINT_STEREO;
-    } else if (sbc_cie->ch_mode & ESP_A2D_SBC_CIE_CH_MODE_STEREO) {
+    } else if (choice.channel == PORTULA_SBC_MODE_STEREO) {
         ch_mode = ESP_SBC_CH_MODE_STEREO;
-    } else if (sbc_cie->ch_mode & ESP_A2D_SBC_CIE_CH_MODE_DUAL_CHANNEL) {
+    } else if (choice.channel == PORTULA_SBC_MODE_DUAL) {
         ch_mode = ESP_SBC_CH_MODE_DUAL;
     } else {
         ch_mode = ESP_SBC_CH_MODE_MONO;
-        mono = true;
     }
-    int alloc = ESP_SBC_ALLOC_LOUDNESS;
-    if ((sbc_cie->alloc_mthd & ESP_A2D_SBC_CIE_ALLOC_MTHD_SNR) &&
-        !(sbc_cie->alloc_mthd & ESP_A2D_SBC_CIE_ALLOC_MTHD_LOUDNESS)) {
-        alloc = ESP_SBC_ALLOC_SNR;
-    }
+    bool mono = choice.mono;
+    int alloc = choice.alloc == PORTULA_SBC_SNR ? ESP_SBC_ALLOC_SNR : ESP_SBC_ALLOC_LOUDNESS;
 
     static bool registered;
     if (!registered) {
@@ -531,7 +481,7 @@ static void encoder_task(void *arg)
             }
             meter_and_maybe_mute(stereo, frames);
             if (mono) {
-                downmix(stereo, (int16_t *)pcm, frames);
+                portula_downmix(stereo, (int16_t *)pcm, frames);
             } else if ((int)need <= in_size) {
                 memcpy(pcm, stereo, need);
             }
@@ -579,6 +529,7 @@ void portula_encoder_start(const esp_a2d_mcc_t *mcc)
 
 bool portula_encoder_stop(void)
 {
+    bool stop;
     if (s_enc_task == NULL) {
         return true;
     }
@@ -586,11 +537,13 @@ bool portula_encoder_stop(void)
     for (int i = 0; i < 50 && s_enc_task != NULL; i++) {
         vTaskDelay(pdMS_TO_TICKS(20));
     }
-    if (s_enc_task != NULL) {
+    stop = s_enc_stop;
+    if (!portula_encoder_stop_result(s_enc_task != NULL, &stop)) {
+        s_enc_stop = stop;
         ESP_LOGE(TAG, "encoder still in a read");
         return false;
     }
-    s_enc_stop = false;
+    s_enc_stop = stop;
     return true;
 }
 

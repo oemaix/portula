@@ -19,9 +19,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define PORTULA_LABEL_LEN 48
-#define PORTULA_METER_BINS 8
-#define PORTULA_PEER_MAX 8
+#include "portula_logic.h"
 
 typedef enum {
     PORTULA_MODE_IDLE = 0,
@@ -69,11 +67,6 @@ typedef struct {
     bool rssi_known;
     bool connected;
 } portula_peer_view_t;
-
-/* 0 = 30 s, 1 = 60 s, 2 = always on. An unset store is 60 s. */
-#define PORTULA_BACKLIGHT_30S 0
-#define PORTULA_BACKLIGHT_60S 1
-#define PORTULA_BACKLIGHT_ALWAYS 2
 
 void portula_bridge_init(void);
 void portula_bridge_copy_snapshot(portula_snapshot_t *out);

@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include "esp_a2dp_api.h"
+#include "portula_logic.h"
 
 bool portula_a2dp_start(void);
 void portula_a2dp_shutdown(void);
@@ -41,15 +42,6 @@ uint32_t portula_a2dp_rate_from_mcc(const esp_a2d_mcc_t *mcc);
 void portula_encoder_start(const esp_a2d_mcc_t *mcc);
 bool portula_encoder_stop(void);
 bool portula_encoder_running(void);
-
-#define PORTULA_BT_CONN 1
-#define PORTULA_BT_AUDIO 2
-#define PORTULA_BT_CFG 3
-#define PORTULA_BT_FOUND 4
-#define PORTULA_BT_NAME 5
-#define PORTULA_BT_DISC_DONE 6
-#define PORTULA_BT_MEDIA_ACK 7
-#define PORTULA_BT_CFM 8
 
 typedef struct {
     uint8_t kind;

@@ -16,7 +16,6 @@
 
 #include "portula_bridge.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "esp_a2dp_api.h"
@@ -42,21 +41,6 @@ static const char *TAG = "portula-bridge";
 #define MSG_BT 8
 #define MSG_PAIR 9
 
-#define MEDIA_RETRY_MAX 40
-#define MEDIA_RETRY_US 200000
-
-typedef struct {
-    uint8_t addr[6];
-    char name[PORTULA_LABEL_LEN];
-    int8_t rssi;
-    bool rssi_known;
-} peer_t;
-
-typedef struct {
-    uint8_t count;
-    peer_t item[PORTULA_PEER_MAX];
-} peer_store_t;
-
 typedef struct {
     uint8_t kind;
     uint8_t mode;
@@ -71,41 +55,29 @@ static portula_snapshot_t s_snap;
 static uint8_t s_bl = PORTULA_BACKLIGHT_60S;
 static uint8_t s_last[6];
 static uint8_t s_wanted[6];
-static peer_store_t s_peers;
+static portula_peer_store_t s_peers;
 static bool s_radio;
 static bool s_audio;
 static bool s_cfg;
 static uint16_t s_hdl;
 static esp_a2d_mcc_t s_mcc;
 static int64_t s_meter_us;
-static int64_t s_media_due;
-static uint8_t s_media_tries;
-static bool s_media_busy;
-static bool s_cfm_pending;
-static uint8_t s_cfm_addr[6];
+static portula_media_t s_media;
+static portula_cfm_t s_cfm;
 
 static bool addr_eq(const uint8_t *a, const uint8_t *b)
 {
-    return memcmp(a, b, 6) == 0;
+    return portula_addr_eq(a, b);
 }
 
 static bool addr_zero(const uint8_t *a)
 {
-    static const uint8_t zero[6];
-    return memcmp(a, zero, 6) == 0;
+    return portula_addr_zero(a);
 }
 
 static void copy_label(char *dst, const char *src)
 {
-    size_t i = 0;
-    if (src == NULL) {
-        src = "";
-    }
-    while (i < PORTULA_LABEL_LEN - 1 && src[i] != '\0') {
-        dst[i] = src[i];
-        i++;
-    }
-    dst[i] = '\0';
+    portula_copy_label(dst, PORTULA_LABEL_LEN, src);
 }
 
 /* Held only around snapshot and peer writes. The encoder task takes the same
@@ -126,53 +98,20 @@ static void snap_unlock(void)
 
 static void format_addr(char *dst, const uint8_t *addr)
 {
-    snprintf(dst, PORTULA_LABEL_LEN, "%02x:%02x:%02x:%02x:%02x:%02x",
-             addr[0], addr[1], addr[2], addr[3], addr[4], addr[5]);
+    portula_format_addr(dst, PORTULA_LABEL_LEN, addr);
 }
 
 static const char *peer_name(const uint8_t *addr)
 {
-    for (uint8_t i = 0; i < s_peers.count; i++) {
-        if (addr_eq(s_peers.item[i].addr, addr) && s_peers.item[i].name[0] != '\0') {
-            return s_peers.item[i].name;
-        }
-    }
-    return NULL;
+    return portula_peer_name(&s_peers, addr);
 }
 
 static void remember(const uint8_t *addr, const char *name, int8_t rssi, bool rssi_known)
 {
     snap_lock();
-    for (uint8_t i = 0; i < s_peers.count; i++) {
-        if (!addr_eq(s_peers.item[i].addr, addr)) {
-            continue;
-        }
-        if (name != NULL && name[0] != '\0') {
-            copy_label(s_peers.item[i].name, name);
-        }
-        if (rssi_known) {
-            s_peers.item[i].rssi = rssi;
-            s_peers.item[i].rssi_known = true;
-        }
+    if (portula_peer_remember(&s_peers, addr, name, rssi, rssi_known) != 0) {
         s_snap.peer_gen++;
-        snap_unlock();
-        return;
     }
-    if (s_peers.count >= PORTULA_PEER_MAX) {
-        snap_unlock();
-        return;
-    }
-    peer_t *slot = &s_peers.item[s_peers.count++];
-    memset(slot, 0, sizeof(*slot));
-    memcpy(slot->addr, addr, 6);
-    if (name != NULL && name[0] != '\0') {
-        copy_label(slot->name, name);
-    } else {
-        format_addr(slot->name, addr);
-    }
-    slot->rssi = rssi;
-    slot->rssi_known = rssi_known;
-    s_snap.peer_gen++;
     snap_unlock();
 }
 
@@ -237,52 +176,29 @@ static void post(const bridge_msg_t *msg)
 
 static void media_cancel(void)
 {
-    s_media_due = 0;
-    s_media_tries = 0;
-    s_media_busy = false;
+    portula_media_cancel(&s_media);
 }
 
 static void media_kick(void)
 {
-    if (s_hdl == 0 || s_audio) {
-        return;
+    if (portula_media_kick(&s_media, s_hdl != 0, s_audio) == PORTULA_MEDIA_CHECK) {
+        portula_a2dp_media_check();
     }
-    s_media_busy = true;
-    portula_a2dp_media_check();
-}
-
-static void media_fail_later(void)
-{
-    s_media_busy = false;
-    if (s_hdl == 0 || s_audio) {
-        return;
-    }
-    if (s_media_tries >= MEDIA_RETRY_MAX) {
-        ESP_LOGW(TAG, "a2dp media start failed");
-        return;
-    }
-    s_media_tries++;
-    s_media_due = esp_timer_get_time() + MEDIA_RETRY_US;
 }
 
 static void media_poll(void)
 {
-    if (s_media_due == 0 || s_media_busy) {
-        return;
+    if (portula_media_poll(&s_media, s_hdl != 0, s_audio, esp_timer_get_time()) == PORTULA_MEDIA_CHECK) {
+        portula_a2dp_media_check();
     }
-    if (esp_timer_get_time() < s_media_due) {
-        return;
-    }
-    s_media_due = 0;
-    media_kick();
 }
 
 static void pairing_finish(bool reply, bool accept)
 {
     uint8_t addr[6];
-    bool pending = s_cfm_pending;
-    memcpy(addr, s_cfm_addr, 6);
-    s_cfm_pending = false;
+    bool pending = s_cfm.pending;
+    memcpy(addr, s_cfm.addr, 6);
+    portula_cfm_clear(&s_cfm);
     if (pending && reply) {
         portula_a2dp_confirm(addr, accept);
     }
@@ -378,27 +294,14 @@ static void start_mode(void)
     }
 }
 
-static bool audio_peer(const portula_bt_evt_t *evt)
-{
-    if (!evt->has_cod) {
-        return false;
-    }
-    return ((evt->cod >> 8) & 0x1f) == 0x04;
-}
-
 static bool known_peer(const uint8_t *addr)
 {
-    for (uint8_t i = 0; i < s_peers.count; i++) {
-        if (addr_eq(s_peers.item[i].addr, addr)) {
-            return true;
-        }
-    }
-    return false;
+    return portula_peer_known(&s_peers, addr);
 }
 
 static void accept_conn(const portula_bt_evt_t *evt)
 {
-    if (!addr_eq(evt->addr, s_wanted)) {
+    if (!portula_accept_wanted(evt->addr, s_wanted)) {
         portula_a2dp_disconnect(evt->addr);
         return;
     }
@@ -486,10 +389,7 @@ static void on_bt(const portula_bt_evt_t *evt)
         }
         break;
     case PORTULA_BT_FOUND:
-        if (!audio_peer(evt) && !known_peer(evt->addr)) {
-            break;
-        }
-        if (evt->has_cod && !audio_peer(evt)) {
+        if (!portula_inquiry_keep(evt->has_cod, evt->cod, known_peer(evt->addr))) {
             break;
         }
         remember(evt->addr, evt->name, evt->rssi, evt->rssi_known);
@@ -511,35 +411,26 @@ static void on_bt(const portula_bt_evt_t *evt)
         snap_unlock();
         nvs_store();
         break;
-    case PORTULA_BT_MEDIA_ACK:
-        s_media_busy = false;
-        if (s_hdl == 0) {
-            break;
-        }
-        if (evt->media_cmd == ESP_A2D_MEDIA_CTRL_CHECK_SRC_RDY &&
-            evt->media_status == ESP_A2D_MEDIA_CTRL_ACK_SUCCESS) {
-            s_media_busy = true;
+    case PORTULA_BT_MEDIA_ACK: {
+        portula_media_step_t step = portula_media_on_ack(&s_media, s_hdl != 0, s_audio, evt->media_cmd, evt->media_status, esp_timer_get_time());
+        if (step == PORTULA_MEDIA_START) {
             portula_a2dp_media_start();
-            break;
+        } else if (step == PORTULA_MEDIA_EXHAUSTED) {
+            ESP_LOGW(TAG, "a2dp media start failed");
         }
-        if (evt->media_cmd == ESP_A2D_MEDIA_CTRL_START &&
-            evt->media_status == ESP_A2D_MEDIA_CTRL_ACK_SUCCESS) {
-            s_media_tries = 0;
-            break;
-        }
-        media_fail_later();
         break;
-    case PORTULA_BT_CFM:
-        if (s_cfm_pending) {
-            portula_a2dp_confirm(s_cfm_addr, false);
+    }
+    case PORTULA_BT_CFM: {
+        uint8_t rejected[6];
+        if (portula_cfm_replace(&s_cfm, evt->addr, evt->num_val, rejected)) {
+            portula_a2dp_confirm(rejected, false);
         }
-        memcpy(s_cfm_addr, evt->addr, 6);
-        s_cfm_pending = true;
         snap_lock();
         s_snap.pairing = true;
-        s_snap.pairing_code = evt->num_val;
+        s_snap.pairing_code = s_cfm.code;
         snap_unlock();
         break;
+    }
     default:
         break;
     }
@@ -587,13 +478,7 @@ static void handle(const bridge_msg_t *msg)
                 snap_unlock();
                 break;
             }
-            int step = (int)s_snap.level_step + msg->level_delta;
-            if (step < 0) {
-                step = 0;
-            }
-            if (step > (int)s_snap.level_max) {
-                step = (int)s_snap.level_max;
-            }
+            int step = portula_clamp_level((int)s_snap.level_step + msg->level_delta, (int)s_snap.level_max);
             s_snap.level_step = (uint8_t)step;
             snap_unlock();
             portula_codec_set_gain((uint8_t)step);
@@ -612,7 +497,7 @@ static void handle(const bridge_msg_t *msg)
         break;
     case MSG_BACKLIGHT:
         snap_lock();
-        s_bl = (uint8_t)((s_bl + 1) % 3);
+        s_bl = portula_cycle_backlight(s_bl);
         s_snap.backlight = s_bl;
         snap_unlock();
         nvs_store();
@@ -650,7 +535,7 @@ bool portula_bridge_on_bt(const portula_bt_evt_t *evt)
     if (evt == NULL) {
         return false;
     }
-    QueueHandle_t queue = evt->kind == PORTULA_BT_FOUND ? s_found : s_q;
+    QueueHandle_t queue = portula_bt_uses_discovery_queue(evt->kind) ? s_found : s_q;
     if (queue == NULL) {
         return false;
     }
@@ -661,7 +546,7 @@ bool portula_bridge_on_bt(const portula_bt_evt_t *evt)
     if (xQueueSend(queue, &msg, 0) == pdTRUE) {
         return true;
     }
-    if (evt->kind != PORTULA_BT_FOUND) {
+    if (portula_bt_drop_is_reported(evt->kind)) {
         ESP_LOGW(TAG, "dropped bluetooth event %u", evt->kind);
     }
     return false;
@@ -680,36 +565,7 @@ void portula_bridge_note_pcm(const int16_t *stereo, int frames)
 
     uint8_t bins[PORTULA_METER_BINS];
     bool clip = false;
-    int per = frames / PORTULA_METER_BINS;
-    if (per < 1) {
-        per = 1;
-    }
-    for (int b = 0; b < PORTULA_METER_BINS; b++) {
-        int peak = 0;
-        int begin = b * per;
-        int end = begin + per;
-        if (end > frames) {
-            end = frames;
-        }
-        for (int i = begin; i < end; i++) {
-            for (int ch = 0; ch < 2; ch++) {
-                int sample = stereo[i * 2 + ch];
-                if (sample == -32768) {
-                    sample = 32767;
-                }
-                if (sample < 0) {
-                    sample = -sample;
-                }
-                if (sample > peak) {
-                    peak = sample;
-                }
-                if (sample >= 32760) {
-                    clip = true;
-                }
-            }
-        }
-        bins[b] = (uint8_t)((peak * 255) / 32767);
-    }
+    portula_meter_from_pcm(stereo, frames, bins, &clip);
 
     snap_lock();
     memcpy(s_snap.meter, bins, sizeof(bins));
@@ -720,8 +576,8 @@ void portula_bridge_note_pcm(const int16_t *stereo, int frames)
 void portula_bridge_init(void)
 {
     s_mu = xSemaphoreCreateMutex();
-    s_q = xQueueCreate(24, sizeof(bridge_msg_t));
-    s_found = xQueueCreate(8, sizeof(bridge_msg_t));
+    s_q = xQueueCreate(PORTULA_CTRL_QUEUE_LEN, sizeof(bridge_msg_t));
+    s_found = xQueueCreate(PORTULA_FOUND_QUEUE_LEN, sizeof(bridge_msg_t));
     nvs_load();
     if (s_mu == NULL || s_q == NULL || s_found == NULL) {
         ESP_LOGE(TAG, "bridge queue failed");

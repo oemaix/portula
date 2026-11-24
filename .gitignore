@@ -6,6 +6,9 @@
 /result-*
 .direnv/
 
+# Host suite binary. The sources under test/ stay tracked.
+/test/portula-test
+
 # ESP-IDF build output for this image.
 /build/
 /sdkconfig

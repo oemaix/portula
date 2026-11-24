@@ -1,6 +1,8 @@
 # Portula
 
-Portula is a small audio bridge. A 3.5 mm jack and Bluetooth change places. A later phase plays a network stream on the jack, and the phase after that sends the jack out over the local network. There is no Spotify path.
+Small ESP32 audio bridge. Line in to Bluetooth, then Bluetooth to the 3.5 mm jack, then AirPlay or DLNA. No Spotify path.
+
+A 3.5 mm jack and Bluetooth change places. A later phase plays a network stream on the jack, and the phase after that sends the jack out over the local network.
 
 The name sits in the same series as the other two. Porta is the gate. Postern is the small side gate. Portula is the little gate.
 
@@ -60,6 +62,12 @@ The default terminal profile **Nix Develop** runs the same shell. The container 
 
 ```text
 README.md
+LICENSE                     Apache 2.0
+CONTRIBUTING.md             how to change the tree
+SECURITY.md                 how to report a vulnerability
+.github/workflows/test.yml  host suite, then the image build
+logic/                      decisions shared by the image and the host suite
+test/                       host suite (`test/run`)
 CMakeLists.txt              ESP-IDF project entry
 sdkconfig.defaults          ESP32 target, Bluetooth, the large app partition
 main/                       profile, NVS init, start of one mode
@@ -75,4 +83,4 @@ flake.nix                   development shell
 tmp/                        local design scratch (not tracked)
 ```
 
-The license is Apache 2.0.
+The license is Apache 2.0 (`LICENSE`). Changes follow [CONTRIBUTING.md](CONTRIBUTING.md). A vulnerability is reported through [SECURITY.md](SECURITY.md).

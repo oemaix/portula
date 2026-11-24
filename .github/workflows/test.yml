@@ -1,0 +1,48 @@
+# Host suite, then the image build. A green run is not a flash and not
+# a listening test (P-0045, P-0059, D-0027).
+name: test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      # idf.py enters a mount namespace (P-0041). Hosted Ubuntu may block it.
+      - name: Allow a mount namespace
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The toolchain is installed under this job's home (P-0042). The
+      # cache is not a copy in the repository.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.espressif
+            ~/.cache/espidf-nix
+          key: espressif-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-keys: |
+            espressif-${{ runner.os }}-
+
+      - name: Test
+        run: nix develop -c test/run

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Host suite, then the one image. A green run is not a listening test.
+set -eu
+cd "$(dirname "$0")/.."
+
+if ! command -v gcc >/dev/null 2>&1; then
+    echo "gcc is not on PATH. Enter nix develop and run test/run." >&2
+    exit 1
+fi
+
+gcc -std=gnu11 -Wall -Wextra -Werror \
+    -Ilogic/include -Iui \
+    -o test/portula-test \
+    test/portula_test.c logic/portula_logic.c ui/portula_font.c
+./test/portula-test
+
+idf.py set-target esp32
+idf.py build

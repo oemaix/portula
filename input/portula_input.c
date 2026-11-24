@@ -27,20 +27,9 @@
 
 static const char *TAG = "portula-in";
 
-#define PORTULA_LONG_US 750000
-#define PORTULA_REPEAT_FIRST_US 200000
-#define PORTULA_REPEAT_NEXT_US 150000
-
 typedef struct {
     int gpio;
-    portula_action_t action;
-    bool level;
-    bool down;
-    int64_t down_at;
-    bool long_sent;
-    bool repeated;
-    int64_t next_repeat;
-    bool swallow;
+    portula_key_state_t state;
 } portula_key_t;
 
 static portula_key_t s_keys[3];
@@ -52,7 +41,7 @@ static volatile bool s_captured;
 
 static bool pin_ok(int pin)
 {
-    return pin >= 0 && pin <= 39;
+    return portula_gpio_ok(pin);
 }
 
 static void emit(portula_action_t action)
@@ -64,57 +53,16 @@ static void emit(portula_action_t action)
 
 static void poll_key(portula_key_t *key, int64_t now)
 {
+    portula_action_t emitted = 0;
+    portula_key_out_t out;
     if (!pin_ok(key->gpio)) {
         return;
     }
-    bool pressed = gpio_get_level((gpio_num_t)key->gpio) == 0;
-
-    if (pressed && !key->down) {
-        key->down = true;
-        key->down_at = now;
-        key->long_sent = false;
-        key->repeated = false;
-        key->next_repeat = now + PORTULA_REPEAT_FIRST_US;
-        if (s_dimmed) {
-            key->swallow = true;
-            if (s_on_wake != NULL) {
-                s_on_wake(s_ctx);
-            }
-        } else {
-            key->swallow = false;
-        }
-        return;
-    }
-
-    if (!pressed && key->down) {
-        key->down = false;
-        if (key->swallow) {
-            key->swallow = false;
-            return;
-        }
-        if (!key->long_sent && !key->repeated) {
-            emit(key->action);
-        }
-        return;
-    }
-
-    if (!pressed || key->swallow) {
-        return;
-    }
-
-    if (key->action == PORTULA_ACTION_ACTIVATE && !key->long_sent &&
-        now - key->down_at >= PORTULA_LONG_US) {
-        key->long_sent = true;
-        emit(PORTULA_ACTION_BACK);
-        return;
-    }
-
-    if (s_captured && !key->long_sent &&
-        (key->action == PORTULA_ACTION_PREVIOUS || key->action == PORTULA_ACTION_NEXT) &&
-        now >= key->next_repeat) {
-        key->repeated = true;
-        key->next_repeat = now + PORTULA_REPEAT_NEXT_US;
-        emit(key->action);
+    out = portula_key_poll(&key->state, gpio_get_level((gpio_num_t)key->gpio) == 0, now, s_dimmed, s_captured, &emitted);
+    if (out == PORTULA_KEY_WAKE && s_on_wake != NULL) {
+        s_on_wake(s_ctx);
+    } else if (out == PORTULA_KEY_EMIT) {
+        emit(emitted);
     }
 }
 
@@ -147,11 +95,11 @@ void portula_input_start(portula_input_cb_t on_action, portula_wake_cb_t on_wake
     s_ctx = ctx;
 
     s_keys[0].gpio = CONFIG_PORTULA_GPIO_BTN_PREV;
-    s_keys[0].action = PORTULA_ACTION_PREVIOUS;
+    s_keys[0].state.action = PORTULA_ACTION_PREVIOUS;
     s_keys[1].gpio = CONFIG_PORTULA_GPIO_BTN_ACTIVATE;
-    s_keys[1].action = PORTULA_ACTION_ACTIVATE;
+    s_keys[1].state.action = PORTULA_ACTION_ACTIVATE;
     s_keys[2].gpio = CONFIG_PORTULA_GPIO_BTN_NEXT;
-    s_keys[2].action = PORTULA_ACTION_NEXT;
+    s_keys[2].state.action = PORTULA_ACTION_NEXT;
 
     bool ready = true;
     for (int i = 0; i < 3; i++) {

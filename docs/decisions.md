@@ -32,6 +32,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0024](#d-0024-branch-and-commit-names) | Decided | Topic branches and commit subjects |
 | [D-0025](#d-0025-network-renderer) | Undecided | AirPlay and DLNA roles for the renderer |
 | [D-0026](#d-0026-audio-kit-screen) | Decided | Waveshare 2.4inch LCD on the Audio Kit |
+| [D-0027](#d-0027-github-checks) | Decided | GitHub runs the host suite, then builds the image |
 
 ## Decided
 
@@ -167,6 +168,13 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Choice:** The ESP32-Audio-Kit V2.2 screen is the Waveshare 2.4inch LCD Module. The controller is the ILI9341. The link is 4-wire SPI, the glass is 240×320, and the module is powered from 3.3 V.
 - **Source:** Chosen 2026-11-25. The module schematic and the ILI9341 datasheet are under `docs/3rd-party/waveshare/`. The wiki's Raspberry Pi and Arduino tables are not this board's pins.
 - **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. Which kit GPIO drives DIN, SCK, DC, CS, RST, and BL stays with the phase-2 test ([D-0017](#d-0017-a1s-kit)). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
+
+### D-0027 GitHub checks
+
+- **Status:** Decided
+- **Choice:** The check is GitHub Actions on hosted Ubuntu. The runner installs Nix, enters `nix develop`, and runs `test/run`. That command runs the host suite, then `idf.py build` for target `esp32`. A green check is not a listening test. Vulnerability reports use GitHub private reporting. Contributions are under Apache 2.0. The remote stays open ([D-0023](#d-0023-remote)).
+- **Source:** Project request, 2026-11-25, before the first push.
+- **Consequence:** [operations](operations.md), `CONTRIBUTING.md`, `SECURITY.md`, `test/run`, `.github/workflows/test.yml`. [P-0058](pitfalls.md#p-0058-runner-namespace), [P-0059](pitfalls.md#p-0059-host-suite).
 
 ## Undecided
 

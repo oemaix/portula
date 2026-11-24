@@ -10,6 +10,7 @@ Phase 1 adds these directories beside `main/`. `net/` waits for phase 3.
 
 | Piece | Owns | Does not own |
 | --- | --- | --- |
+| `logic` | Decisions the image and the host suite both call: names, peers, meter, keys, navigation, SBC, codec bytes | Tasks, buses, pixels |
 | `main` | Profile, NVS init, start and stop of one mode | Pins, pixels, PCM |
 | `input` | Buttons to the four actions. A wake press while the backlight is dim is not an action | I2C device addresses, the codec |
 | `ui` | The screen stack and painting | I2S, Bluetooth, Wi-Fi, I2C |
@@ -37,6 +38,10 @@ The mode reconnects the stored sink address. Inquiry results are listed and are 
 The Core Basic codec is the ES8388 at the address the scan ACKs, slave, 16-bit, MCLK/LRCK 256, microphone input on LIN1/RIN1. The DAC stays powered down. DOUT is held idle and is not an I2S pin, so phase 1 does not clock the bottom-board lamps. The log names the infrared load on SCLK and the MAX4466 on DIN; those loads are still there ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). The jack-insert bit is not read ([P-0053](pitfalls.md#p-0053-m144-register-sheet)). The removed Core cell is not shown as the pack, so the battery step stays unknown. The gain step is the ES8388 PGA step, 0 through 8. The screen does not turn that step into a decibel label.
 
 A mode change stops the radio that is up, stores the new mode, and starts the other radio only after the first has stopped. A reboot is not required for that handoff ([P-0002](pitfalls.md#p-0002-one-radio)).
+
+## Host suite
+
+`test/run` compiles `test/portula_test.c` with `logic/` and the font, runs that program, then builds this image. The working directory is the repository root. The program is not a second image ([P-0044](pitfalls.md#p-0044-one-image), [P-0059](pitfalls.md#p-0059-host-suite)). It does not open a bus, flash a board, or hear the jack ([P-0045](pitfalls.md#p-0045-build-is-not-a-listening-test)).
 
 ## Panel
 

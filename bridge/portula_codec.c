@@ -22,11 +22,10 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "portula_logic.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "portula-codec";
-
-#define ES_GAIN_MAX 8
 
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_codec;
@@ -125,40 +124,21 @@ static bool i2s_open(uint32_t sample_hz)
 
 static bool es8388_program(uint8_t gain, bool muted)
 {
-    if (gain > ES_GAIN_MAX) {
-        gain = ES_GAIN_MAX;
-    }
+    portula_codec_write_t seq[16];
+    gain = portula_gain_clamp(gain);
     s_gain = gain;
     s_muted = muted;
-
-    if (reg_write(0x00, 0x80) != ESP_OK) {
+    int n = portula_es8388_writes(gain, muted, seq, 16);
+    if (n < 0) {
         return false;
     }
-    vTaskDelay(pdMS_TO_TICKS(5));
-    /* SameFs, reference on, VMID 5 kOhm while the cap charges. */
-    if (reg_write(0x00, 0x17) != ESP_OK) {
-        return false;
-    }
-    vTaskDelay(pdMS_TO_TICKS(50));
-    /* VMID back to 500 kOhm. */
-    if (reg_write(0x00, 0x16) != ESP_OK) {
-        return false;
-    }
-    /* Analog on, slave, DAC powered down, ADC still down until MCLK runs. */
-    if (reg_write(0x01, 0x00) != ESP_OK || reg_write(0x02, 0x45) != ESP_OK ||
-        reg_write(0x08, 0x00) != ESP_OK || reg_write(0x04, 0xC0) != ESP_OK) {
-        return false;
-    }
-    /* 16-bit I2S, MCLK/LRCK = 256, TRS microphone on LIN1/RIN1, ASDOUT driving. */
-    if (reg_write(0x0C, 0x0C) != ESP_OK || reg_write(0x0D, 0x02) != ESP_OK ||
-        reg_write(0x0A, 0x00) != ESP_OK || reg_write(0x0B, 0x00) != ESP_OK) {
-        return false;
-    }
-    uint8_t pga = (uint8_t)((gain << 4) | gain);
-    if (reg_write(0x09, pga) != ESP_OK || reg_write(0x10, 0x00) != ESP_OK ||
-        reg_write(0x11, 0x00) != ESP_OK || reg_write(0x12, 0x00) != ESP_OK ||
-        reg_write(0x0F, muted ? 0x34 : 0x30) != ESP_OK) {
-        return false;
+    for (int i = 0; i < n; i++) {
+        if (reg_write(seq[i].reg, seq[i].val) != ESP_OK) {
+            return false;
+        }
+        if (seq[i].delay_ms != 0) {
+            vTaskDelay(pdMS_TO_TICKS(seq[i].delay_ms));
+        }
     }
     return true;
 }
@@ -215,7 +195,7 @@ bool portula_codec_open(uint8_t gain_step, bool muted)
     }
     vTaskDelay(pdMS_TO_TICKS(10));
     /* ADC and microphone bias on. The DAC stays down until phase 2. */
-    if (reg_write(0x03, 0x00) != ESP_OK) {
+    if (reg_write(0x03, portula_es8388_adc_power()) != ESP_OK) {
         portula_codec_close();
         return false;
     }
@@ -249,20 +229,16 @@ bool portula_codec_ready(void)
 
 uint8_t portula_codec_gain_max(void)
 {
-    return ES_GAIN_MAX;
+    return portula_gain_max();
 }
 
 void portula_codec_set_gain(uint8_t step)
 {
-    if (step > ES_GAIN_MAX) {
-        step = ES_GAIN_MAX;
-    }
-    s_gain = step;
+    s_gain = portula_gain_clamp(step);
     if (s_codec == NULL) {
         return;
     }
-    uint8_t pga = (uint8_t)((step << 4) | step);
-    reg_write(0x09, pga);
+    reg_write(0x09, portula_pga_reg(s_gain));
 }
 
 void portula_codec_set_mute(bool muted)
@@ -271,7 +247,7 @@ void portula_codec_set_mute(bool muted)
     if (s_codec == NULL) {
         return;
     }
-    reg_write(0x0F, muted ? 0x34 : 0x30);
+    reg_write(0x0F, portula_adc_ctrl(muted));
 }
 
 bool portula_codec_muted(void)
@@ -281,7 +257,7 @@ bool portula_codec_muted(void)
 
 void portula_codec_set_rate(uint32_t sample_hz)
 {
-    if (sample_hz != 44100 && sample_hz != 48000) {
+    if (!portula_rate_ok(sample_hz)) {
         return;
     }
     if (!s_ready || s_rx == NULL || s_hz == sample_hz) {

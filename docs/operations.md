@@ -1,6 +1,6 @@
 # Operations
 
-Status: baseline · 2026-11-23
+Status: baseline · 2026-11-25
 
 The image is C on ESP-IDF v6.1 ([D-0005](decisions.md#d-0005-framework)). The shell provides `idf.py` for that version and for target `esp32`. The first run installs the chip tools under `~/.espressif` of the user who runs it. The Nix store holds the wrapper, not the toolchain ([P-0042](pitfalls.md#p-0042-install-home)). A passing build is not a flash and not a listening test ([P-0045](pitfalls.md#p-0045-build-is-not-a-listening-test)).
 
@@ -112,8 +112,14 @@ The printed command contains `IN_NIX_SHELL` and `nix develop -c`. A command that
 
 The rules under `.cursor/rules/` apply in every session. They point at this suite. They are not a second copy of it ([P-0030](pitfalls.md#p-0030-cursor-text)).
 
+## GitHub
+
+`.github/workflows/test.yml` runs `test/run` on a GitHub-hosted Ubuntu runner ([D-0027](decisions.md#d-0027-github-checks)). That command compiles and runs the host suite, then builds the image with `idf.py`. The runner installs Nix, then enters `nix develop`. It does not install ESP-IDF with apt. The host compiler is the one already inside that environment ([P-0059](pitfalls.md#p-0059-host-suite)). Hosted Ubuntu may block the mount namespace `idf.py` needs, so the job clears that restriction for the run ([P-0041](pitfalls.md#p-0041-fhs-namespace), [P-0058](pitfalls.md#p-0058-runner-namespace)). The job may restore `~/.espressif` from the action cache for that runner home. It does not commit that tree ([P-0042](pitfalls.md#p-0042-install-home)). A green run is not a flash and not a listening test ([P-0045](pitfalls.md#p-0045-build-is-not-a-listening-test)).
+
+How to change the tree is [CONTRIBUTING.md](../CONTRIBUTING.md). How to report a vulnerability is [SECURITY.md](../SECURITY.md). This page does not name a remote ([D-0023](decisions.md#d-0023-remote)).
+
 ## What this phase does not do
 
 - It does not select a baud rate or a flash offset.
 - It does not flash a board by itself.
-- It does not build a host-side test. A passing `idf.py build` is not a listening test ([P-0045](pitfalls.md#p-0045-build-is-not-a-listening-test)).
+- It does not treat the host suite or `idf.py build` as a listening test ([P-0045](pitfalls.md#p-0045-build-is-not-a-listening-test), [P-0059](pitfalls.md#p-0059-host-suite)).

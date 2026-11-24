@@ -351,3 +351,15 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not power the Waveshare 2.4inch LCD Module from 5 V while it is wired to the Audio Kit.
 - **Why:** The module schematic has no level translator. The wiki states that a 5 V supply makes the logic pins 5 V, and a 3.3 V supply makes them 3.3 V. The kit header is 3.3 V ([hardware](hardware.md), [D-0026](decisions.md#d-0026-audio-kit-screen)).
+
+### P-0058 Runner namespace
+
+- **Status:** Open
+- **Avoid:** Do not drop the flake on the GitHub runner because bubblewrap failed. Do not apt-install an ESP-IDF tree there. Do not commit `~/.espressif` or the action cache.
+- **Why:** Hosted Ubuntu can block unprivileged user namespaces. `idf.py` needs a mount namespace ([P-0041](#p-0041-fhs-namespace)). The workflow clears that restriction for the job, installs Nix, and builds through `nix develop` ([D-0027](decisions.md#d-0027-github-checks)). The toolchain stays in that job's home ([P-0042](#p-0042-install-home)). A green run is not a listening test ([P-0045](#p-0045-build-is-not-a-listening-test)).
+
+### P-0059 Host suite
+
+- **Status:** Open
+- **Avoid:** Do not turn `test/` into a second ESP-IDF application, a `firmware/` tree, or another `main/`. Do not apt-install a compiler for it. Do not treat a green host run as a flash or as audio leaving the jack.
+- **Why:** The host suite links `logic/` and the font with the compiler already inside the IDF environment, then `test/run` builds the one image ([D-0004](decisions.md#d-0004-one-image), [D-0027](decisions.md#d-0027-github-checks)). Hearing the bridge stays a later test on a board ([P-0045](#p-0045-build-is-not-a-listening-test)).

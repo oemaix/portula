@@ -28,33 +28,26 @@
 #include "freertos/task.h"
 #include "portula_bridge.h"
 #include "portula_input.h"
+#include "portula_logic.h"
 #include "portula_panel.h"
 
 static const char *TAG = "portula-ui";
 
-#define COL_BG 0x10A2
-#define COL_SURFACE 0x1905
-#define COL_DIVIDER 0x29A8
-#define COL_TEXT 0xF7BF
-#define COL_SECOND 0x8CB4
-#define COL_ACCENT 0x0619
-#define COL_WARN 0xEAAA
+#define COL_BG PORTULA_COL_BG
+#define COL_SURFACE PORTULA_COL_SURFACE
+#define COL_DIVIDER PORTULA_COL_DIVIDER
+#define COL_TEXT PORTULA_COL_TEXT
+#define COL_SECOND PORTULA_COL_SECOND
+#define COL_ACCENT PORTULA_COL_ACCENT
+#define COL_WARN PORTULA_COL_WARN
 
 #define SCREEN_W 320
 #define STATUS_H 28
 #define SOFT_Y 204
 
-typedef enum {
-    SCREEN_HOME = 0,
-    SCREEN_MENU,
-    SCREEN_DEVICES,
-    SCREEN_SETTINGS,
-    SCREEN_DIAG,
-} screen_t;
-
 static QueueHandle_t s_actions;
 static volatile bool s_wake;
-static screen_t s_screen;
+static portula_screen_t s_screen;
 static int s_focus;
 static bool s_captured;
 static bool s_dim;
@@ -77,139 +70,67 @@ static void on_wake(void *ctx)
     s_wake = true;
 }
 
-static int row_count(void)
-{
-    if (s_screen == SCREEN_MENU || s_screen == SCREEN_SETTINGS) {
-        return 2;
-    }
-    if (s_screen == SCREEN_DEVICES) {
-        return 1 + portula_bridge_copy_peers(NULL, 0);
-    }
-    if (s_screen == SCREEN_HOME) {
-        return 3;
-    }
-    return 0;
-}
-
-static int wrap_index(int index, int count, int dir)
-{
-    if (count <= 0) {
-        return 0;
-    }
-    index += dir;
-    if (index < 0) {
-        return count - 1;
-    }
-    if (index >= count) {
-        return 0;
-    }
-    return index;
-}
-
 static void apply_action(portula_action_t action)
 {
-    s_active_us = esp_timer_get_time();
     portula_snapshot_t live;
+    portula_peer_view_t shown[PORTULA_PEER_MAX];
+    portula_nav_t nav;
+    bool focused_connected = false;
+    int n = 0;
+
+    s_active_us = esp_timer_get_time();
     portula_bridge_copy_snapshot(&live);
-    if (live.pairing) {
-        if (action == PORTULA_ACTION_ACTIVATE) {
-            portula_bridge_pairing_reply(true);
-        } else if (action == PORTULA_ACTION_BACK) {
-            portula_bridge_pairing_reply(false);
+    if (s_screen == PORTULA_SCREEN_DEVICES && s_focus > 0) {
+        n = portula_bridge_copy_peers(shown, PORTULA_PEER_MAX);
+        if (s_focus - 1 >= 0 && s_focus - 1 < n) {
+            focused_connected = shown[s_focus - 1].connected;
         }
-        return;
     }
-    if (s_screen == SCREEN_HOME && s_captured) {
-        if (action == PORTULA_ACTION_PREVIOUS) {
-            portula_bridge_level_step(-1);
-        } else if (action == PORTULA_ACTION_NEXT) {
-            portula_bridge_level_step(1);
-        } else if (action == PORTULA_ACTION_ACTIVATE) {
-            portula_bridge_mute_toggle();
-        } else if (action == PORTULA_ACTION_BACK) {
-            s_captured = false;
-        }
-        portula_input_set_level_captured(s_captured);
-        return;
-    }
+    nav.screen = s_screen;
+    nav.focus = s_focus;
+    nav.captured = s_captured;
+    portula_nav_apply(&nav, action, live.pairing, portula_bridge_copy_peers(NULL, 0), focused_connected);
+    s_screen = nav.screen;
+    s_focus = nav.focus;
+    s_captured = nav.captured;
+    portula_input_set_level_captured(s_captured);
 
-    if (action == PORTULA_ACTION_BACK) {
-        if (s_screen == SCREEN_DIAG) {
-            s_screen = SCREEN_SETTINGS;
-        } else if (s_screen != SCREEN_HOME) {
-            s_screen = SCREEN_HOME;
-            s_focus = 0;
+    switch (nav.cmd) {
+    case PORTULA_NAV_PAIR_YES:
+        portula_bridge_pairing_reply(true);
+        break;
+    case PORTULA_NAV_PAIR_NO:
+        portula_bridge_pairing_reply(false);
+        break;
+    case PORTULA_NAV_LEVEL:
+        portula_bridge_level_step(nav.level_delta);
+        break;
+    case PORTULA_NAV_MUTE:
+        portula_bridge_mute_toggle();
+        break;
+    case PORTULA_NAV_LINE_BT:
+        portula_bridge_select_mode(PORTULA_MODE_LINE_BT);
+        break;
+    case PORTULA_NAV_BACKLIGHT:
+        portula_bridge_cycle_backlight();
+        s_dim = false;
+        portula_input_set_dimmed(false);
+        portula_panel_backlight(true);
+        s_active_us = esp_timer_get_time();
+        break;
+    case PORTULA_NAV_INQUIRY:
+        portula_bridge_inquiry();
+        break;
+    case PORTULA_NAV_CONNECT:
+        if (nav.peer_index >= 0 && nav.peer_index < n) {
+            portula_bridge_connect(shown[nav.peer_index].addr);
         }
-        s_captured = false;
-        portula_input_set_level_captured(false);
-        return;
-    }
-
-    int count = row_count();
-    if (action == PORTULA_ACTION_PREVIOUS) {
-        s_focus = wrap_index(s_focus, count, -1);
-        return;
-    }
-    if (action == PORTULA_ACTION_NEXT) {
-        s_focus = wrap_index(s_focus, count, 1);
-        return;
-    }
-    if (action != PORTULA_ACTION_ACTIVATE) {
-        return;
-    }
-
-    if (s_screen == SCREEN_HOME) {
-        if (s_focus == 0) {
-            s_screen = SCREEN_MENU;
-            s_focus = 0;
-        } else if (s_focus == 1) {
-            s_screen = SCREEN_DEVICES;
-            s_focus = 0;
-        } else {
-            s_captured = true;
-            portula_input_set_level_captured(true);
-        }
-        return;
-    }
-    if (s_screen == SCREEN_MENU) {
-        if (s_focus == 0) {
-            portula_bridge_select_mode(PORTULA_MODE_LINE_BT);
-            s_screen = SCREEN_HOME;
-            s_focus = 0;
-        } else {
-            s_screen = SCREEN_SETTINGS;
-            s_focus = 0;
-        }
-        return;
-    }
-    if (s_screen == SCREEN_SETTINGS) {
-        if (s_focus == 0) {
-            portula_bridge_cycle_backlight();
-            s_dim = false;
-            portula_input_set_dimmed(false);
-            portula_panel_backlight(true);
-            s_active_us = esp_timer_get_time();
-        } else {
-            s_screen = SCREEN_DIAG;
-            s_focus = 0;
-        }
-        return;
-    }
-    if (s_screen == SCREEN_DEVICES) {
-        if (s_focus == 0) {
-            portula_bridge_inquiry();
-            return;
-        }
-        portula_peer_view_t peers[PORTULA_PEER_MAX];
-        int n = portula_bridge_copy_peers(peers, PORTULA_PEER_MAX);
-        int index = s_focus - 1;
-        if (index >= 0 && index < n) {
-            if (peers[index].connected) {
-                portula_bridge_disconnect();
-            } else {
-                portula_bridge_connect(peers[index].addr);
-            }
-        }
+        break;
+    case PORTULA_NAV_DISCONNECT:
+        portula_bridge_disconnect();
+        break;
+    default:
+        break;
     }
 }
 
@@ -228,33 +149,17 @@ static void text_at(int x, int y, int max_w, const char *text, uint16_t fg, uint
 
 static const char *backlight_name(uint8_t value)
 {
-    switch (value) {
-    case PORTULA_BACKLIGHT_30S:
-        return "30 s";
-    case PORTULA_BACKLIGHT_ALWAYS:
-        return "On";
-    default:
-        return "60 s";
-    }
+    return portula_backlight_name(value);
 }
 
 static const char *link_name(portula_link_t link)
 {
-    if (link == PORTULA_LINK_UP) {
-        return "link up";
-    }
-    if (link == PORTULA_LINK_WAIT) {
-        return "link wait";
-    }
-    return "link down";
+    return portula_link_name((int)link);
 }
 
 static const char *rate_name(uint32_t hz)
 {
-    if (hz == 48000) {
-        return "48 kHz";
-    }
-    return "44.1 kHz";
+    return portula_rate_name(hz);
 }
 
 static void paint_soft_keys(void)
@@ -267,13 +172,13 @@ static void paint_soft_keys(void)
         prev = NULL;
         act = "Yes";
         next = NULL;
-    } else if (s_screen == SCREEN_HOME && !s_captured) {
+    } else if (s_screen == PORTULA_SCREEN_HOME && !s_captured) {
         back = NULL;
-    } else if (s_screen == SCREEN_HOME && s_captured) {
+    } else if (s_screen == PORTULA_SCREEN_HOME && s_captured) {
         prev = "Down";
         act = "Mute";
         next = "Up";
-    } else if (s_screen == SCREEN_DIAG) {
+    } else if (s_screen == PORTULA_SCREEN_DIAG) {
         prev = NULL;
         act = NULL;
         next = NULL;
@@ -393,16 +298,7 @@ static void paint_row(int y, int h, bool focused, bool marked, const char *text,
 
 static int signal_bars(int8_t rssi)
 {
-    if (rssi >= -55) {
-        return 4;
-    }
-    if (rssi >= -65) {
-        return 3;
-    }
-    if (rssi >= -75) {
-        return 2;
-    }
-    return 1;
+    return portula_signal_bars(rssi);
 }
 
 static void paint_list(const char *title, int rows, const portula_snapshot_t *snap)
@@ -417,7 +313,7 @@ static void paint_list(const char *title, int rows, const portula_snapshot_t *sn
     }
     portula_peer_view_t peers[PORTULA_PEER_MAX];
     int peers_n = 0;
-    if (s_screen == SCREEN_DEVICES) {
+    if (s_screen == PORTULA_SCREEN_DEVICES) {
         peers_n = portula_bridge_copy_peers(peers, PORTULA_PEER_MAX);
     }
     for (int slot = 0; slot < visible; slot++) {
@@ -431,10 +327,10 @@ static void paint_list(const char *title, int rows, const portula_snapshot_t *sn
         const char *extra = NULL;
         char name[PORTULA_LABEL_LEN];
         name[0] = '\0';
-        if (s_screen == SCREEN_MENU) {
+        if (s_screen == PORTULA_SCREEN_MENU) {
             text = index == 0 ? "Line to Bluetooth" : "Settings";
             marked = index == 0 && snap->mode == PORTULA_MODE_LINE_BT;
-        } else if (s_screen == SCREEN_SETTINGS) {
+        } else if (s_screen == PORTULA_SCREEN_SETTINGS) {
             if (index == 0) {
                 text = "Backlight";
                 extra = backlight_name(snap->backlight);
@@ -468,7 +364,7 @@ static void paint_pair(const portula_snapshot_t *snap)
     char line[PORTULA_LABEL_LEN];
     portula_panel_fill(0, STATUS_H, SCREEN_W, SOFT_Y - STATUS_H, COL_BG);
     text_at(8, 48, 280, "Compare", COL_SECOND, COL_BG);
-    snprintf(line, sizeof(line), "%06lu", (unsigned long)snap->pairing_code);
+    portula_format_pairing_code(line, sizeof(line), snap->pairing_code);
     text_at(8, 80, 280, line, COL_TEXT, COL_BG);
     text_at(8, 112, 280, "Yes accepts. Back rejects.", COL_SECOND, COL_BG);
 }
@@ -496,13 +392,13 @@ static void paint_all(const portula_snapshot_t *snap)
     paint_status(snap);
     if (snap->pairing) {
         paint_pair(snap);
-    } else if (s_screen == SCREEN_HOME) {
+    } else if (s_screen == PORTULA_SCREEN_HOME) {
         paint_home(snap);
-    } else if (s_screen == SCREEN_DIAG) {
+    } else if (s_screen == PORTULA_SCREEN_DIAG) {
         paint_diag();
-    } else if (s_screen == SCREEN_MENU) {
+    } else if (s_screen == PORTULA_SCREEN_MENU) {
         paint_list("Menu", 2, snap);
-    } else if (s_screen == SCREEN_SETTINGS) {
+    } else if (s_screen == PORTULA_SCREEN_SETTINGS) {
         paint_list("Settings", 2, snap);
     } else {
         int rows = 1 + portula_bridge_copy_peers(NULL, 0);
@@ -518,7 +414,7 @@ static bool meter_changed(const portula_snapshot_t *snap)
     return memcmp(s_shown.meter, snap->meter, sizeof(snap->meter)) != 0 || s_shown.clip != snap->clip;
 }
 
-static bool needs_full(const portula_snapshot_t *snap, screen_t was, int focus, bool captured)
+static bool needs_full(const portula_snapshot_t *snap, portula_screen_t was, int focus, bool captured)
 {
     if (!s_painted || was != s_screen || focus != s_focus || captured != s_captured) {
         return true;
@@ -526,7 +422,7 @@ static bool needs_full(const portula_snapshot_t *snap, screen_t was, int focus, 
     if (snap->pairing != s_shown.pairing || snap->pairing_code != s_shown.pairing_code) {
         return true;
     }
-    if (s_screen != SCREEN_HOME) {
+    if (s_screen != PORTULA_SCREEN_HOME) {
         return snap->discovering != s_shown.discovering || strcmp(snap->label, s_shown.label) != 0 ||
                snap->link != s_shown.link || snap->peer_gen != s_shown.peer_gen ||
                snap->backlight != s_shown.backlight;
@@ -536,7 +432,7 @@ static bool needs_full(const portula_snapshot_t *snap, screen_t was, int focus, 
 
 static void paint_changes(const portula_snapshot_t *snap)
 {
-    screen_t was = s_screen;
+    portula_screen_t was = s_screen;
     int focus = s_focus;
     bool captured = s_captured;
     if (snap->pairing && s_shown.pairing && s_painted && snap->pairing_code == s_shown.pairing_code &&
@@ -547,12 +443,12 @@ static void paint_changes(const portula_snapshot_t *snap)
         paint_all(snap);
         return;
     }
-    if (s_screen == SCREEN_DIAG) {
+    if (s_screen == PORTULA_SCREEN_DIAG) {
         paint_diag();
         s_shown = *snap;
         return;
     }
-    if (s_screen != SCREEN_HOME) {
+    if (s_screen != PORTULA_SCREEN_HOME) {
         return;
     }
     if (snap->link != s_shown.link || snap->battery_known != s_shown.battery_known ||
@@ -570,14 +466,7 @@ static void paint_changes(const portula_snapshot_t *snap)
 
 static int64_t dim_after_us(void)
 {
-    switch (portula_bridge_backlight()) {
-    case PORTULA_BACKLIGHT_30S:
-        return 30 * 1000000LL;
-    case PORTULA_BACKLIGHT_ALWAYS:
-        return 0;
-    default:
-        return 60 * 1000000LL;
-    }
+    return portula_dim_after_us(portula_bridge_backlight());
 }
 
 static void ui_task(void *arg)
@@ -602,7 +491,7 @@ static void ui_task(void *arg)
         }
         portula_action_t action;
         while (xQueueReceive(s_actions, &action, 0) == pdTRUE) {
-            screen_t before = s_screen;
+            portula_screen_t before = s_screen;
             int focus = s_focus;
             bool captured = s_captured;
             apply_action(action);
