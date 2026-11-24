@@ -222,7 +222,7 @@ A PCM1808 can sample a jack. It cannot play one ([P-0023](pitfalls.md#p-0023-adc
 
 ## Shared
 
-Classic Bluetooth exists on the original ESP32 and not on the S3 or the C and H series ([P-0003](pitfalls.md#p-0003-classic-bluetooth)). The 2017 Core sheet has no PSRAM, and the 2018.03 bench PCB is still on the 4 MB side of the 2020.6 change. The Audio Kit datasheet V1.1 states 4 MB flash and 64 Mbit PSRAM. The Atom Lite page lists 4 MB flash and no PSRAM. AAC still waits for a measured free heap on that board ([P-0004](pitfalls.md#p-0004-sbc-first)). Flash size stays out of `sdkconfig.defaults` until the selected profile names the part on the bench. The IDF default of 2 MB is not a measurement.
+Classic Bluetooth exists on the original ESP32 and not on the S3 or the C and H series ([P-0003](pitfalls.md#p-0003-classic-bluetooth)). The 2017 Core sheet has no PSRAM, and the 2018.03 bench PCB is still on the 4 MB side of the 2020.6 change. The Audio Kit datasheet V1.1 states 4 MB flash and 64 Mbit PSRAM. The Atom Lite page lists 4 MB flash and no PSRAM. AAC still waits for the phase 2 memory record on that board: free heap, minimum free heap, and the largest free block after Bluetooth is up ([P-0004](pitfalls.md#p-0004-sbc-first), [roadmap](roadmap.md)). Flash size stays out of `sdkconfig.defaults` until the selected profile names the part on the bench. The IDF default of 2 MB is not a measurement.
 
 ## Documents
 
