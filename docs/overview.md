@@ -1,6 +1,6 @@
 # Overview
 
-Status: baseline · 2026-11-24
+Status: baseline · 2026-11-25
 
 Portula is a portable audio bridge on one original ESP32. A listener uses hardware buttons and a screen. There is no touch path on the first boards.
 
@@ -13,7 +13,7 @@ Four jobs define the product, in this order ([D-0002](decisions.md#d-0002-jobs))
 
 One mode runs at a time. Wi-Fi and Classic Bluetooth stay apart until a measurement says they can share the radio ([D-0004](decisions.md#d-0004-one-image)).
 
-The first boards are the M5 Core Basic stack and the Ai-Thinker ESP32-Audio-Kit V2.2 ([D-0003](decisions.md#d-0003-boards)). The Atom Lite stack is the original mechanical idea and waits until that codec board is built. Phase 1 is the line-to-Bluetooth bridge and the button-and-screen UI on the Core Basic. Phase 2 adds Bluetooth to the jack on that stack. The kit's pin-map test, its LCD, and a run of both Bluetooth modes close phase 2. See [roadmap](roadmap.md) and [hardware](hardware.md).
+The first boards are the M5 Core Basic stack and the Ai-Thinker ESP32-Audio-Kit V2.2 ([D-0003](decisions.md#d-0003-boards)). The Atom Lite stack is the original mechanical idea and waits until that codec board is built. Phase 1 is the line-to-Bluetooth bridge and the button-and-screen UI on the Core Basic. Phase 2 adds Bluetooth to the jack on that stack. The kit's pin-map test, including the Waveshare panel's pins, and a run of both Bluetooth modes close phase 2. See [roadmap](roadmap.md) and [hardware](hardware.md).
 
 Porta and Postern stopped because Spotify's access point refuses the legacy audio key. Portula does not carry that player ([P-0001](pitfalls.md#p-0001-spotify-stays-halted)).
 

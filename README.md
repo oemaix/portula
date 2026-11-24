@@ -17,7 +17,7 @@ In this order:
 3. **Network to the jack.** One AirPlay or DLNA stream plays on the 3.5 mm output. Portula is the renderer.
 4. **Line to the network.** Audio from the 3.5 mm input is sent to an AirPlay or DLNA listener. Portula is the sender.
 
-The first two hardware targets are an M5 Core Basic stack and an Ai-Thinker ESP32-Audio-Kit V2.2. The M5 Atom Lite stack waits until its codec board exists. See [docs/architecture.md](docs/architecture.md) and [docs/hardware.md](docs/hardware.md).
+The first two hardware targets are an M5 Core Basic stack and an Ai-Thinker ESP32-Audio-Kit V2.2 with a Waveshare 2.4inch LCD Module. The M5 Atom Lite stack waits until its codec board exists. See [docs/architecture.md](docs/architecture.md) and [docs/hardware.md](docs/hardware.md).
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: baseline · 2026-11-24
+Status: baseline · 2026-11-25
 
 The skeleton logs a board profile. No codec, radio, panel, or flash is in the tree. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
 
@@ -12,7 +12,7 @@ Line in to one A2DP sink, SBC, on the Core Basic stack, with the screen that sho
 
 A2DP sink to the 3.5 mm output on the Core Basic, as its own mode. This phase needs a DAC on the chosen codec. An ADC-only part does not satisfy it ([P-0023](pitfalls.md#p-0023-adc-only)).
 
-The last step is on the ESP32-Audio-Kit V2.2. A test on that module picks one Figure 7 label for the bit clock and for I2C, and names the LCD. The same step runs line-to-Bluetooth and Bluetooth-to-the-jack on the kit ([D-0017](decisions.md#d-0017-a1s-kit)).
+The last step is on the ESP32-Audio-Kit V2.2. The screen is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). A test on that module picks one Figure 7 label for the bit clock and for I2C, and assigns the panel's pins. The same step runs line-to-Bluetooth and Bluetooth-to-the-jack on the kit ([D-0017](decisions.md#d-0017-a1s-kit)).
 
 ## Phase 3
 

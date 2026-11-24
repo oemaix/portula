@@ -1,10 +1,10 @@
 # UI design
 
-Status: baseline · 2026-11-24
+Status: baseline · 2026-11-25
 
 The first boards have a screen and hardware buttons. They do not have a touch panel. The Atom Lite has one button and one RGB LED and no screen. That grammar is not designed here ([D-0003](decisions.md#d-0003-boards), [D-0007](decisions.md#d-0007-ui)).
 
-The Core Basic layout below was set on 2026-11-24. A scratch note is not a second spec ([D-0015](decisions.md#d-0015-gitignore)). Modes stay in the phase order in [D-0009](decisions.md#d-0009-phases). The 2018.03 panel is the TN panel, 320×240 ([P-0054](pitfalls.md#p-0054-core-basic-panel)). The Audio Kit has no panel yet. It keeps these blocks, and its pixel grid is chosen with the pin test at the end of phase 2 ([D-0017](decisions.md#d-0017-a1s-kit)).
+The Core Basic layout below was set on 2026-11-24. A scratch note is not a second spec ([D-0015](decisions.md#d-0015-gitignore)). Modes stay in the phase order in [D-0009](decisions.md#d-0009-phases). The 2018.03 panel is the TN panel, 320×240 ([P-0054](pitfalls.md#p-0054-core-basic-panel)). The Audio Kit uses the Waveshare 2.4inch LCD Module, 240×320, rotated to this same 320×240 grid ([D-0026](decisions.md#d-0026-audio-kit-screen)). Its GPIO assignment waits for the pin test at the end of phase 2 ([D-0017](decisions.md#d-0017-a1s-kit)).
 
 ## Actions
 

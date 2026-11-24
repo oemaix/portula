@@ -1,6 +1,6 @@
 # Glossary
 
-Status: baseline · 2026-11-24
+Status: baseline · 2026-11-25
 
 | Term | Meaning |
 | --- | --- |
@@ -16,7 +16,7 @@ Status: baseline · 2026-11-24
 | Sender | The phase 4 role. Portula sends the line input to one AirPlay or DLNA listener. This is not a library of files. |
 | Board profile | The compile-time choice of Core Basic, A1S, or Atom Lite ([D-0004](decisions.md#d-0004-one-image)). |
 | Core Basic stack | M5 Core Basic PCB 2018.03, plus Module Audio (M144) and the M5GO Bottom (A014). The panel is the TN panel from before 2019.7. |
-| A1S kit | Ai-Thinker ESP32-Audio-Kit V2.2. The module is an ESP32-A1S with an ES8388. The added screen is not chosen. |
+| A1S kit | Ai-Thinker ESP32-Audio-Kit V2.2. The module is an ESP32-A1S with an ES8388. The screen is the Waveshare 2.4inch LCD Module, an ILI9341 ([D-0026](decisions.md#d-0026-audio-kit-screen)). |
 | Atom Lite stack | M5 Atom Lite, a codec board, and the M5 Atomic Battery Base. Not the first hardware. |
 | Action | Previous, Next, Activate, or Back. Buttons and the screen emit these ([D-0007](decisions.md#d-0007-ui)). |
 | Snapshot | The status the bridge publishes for the screen: mode, link, a short label, and the small home-screen readings. It does not carry PCM. |

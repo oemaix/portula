@@ -1,6 +1,6 @@
 # Hardware
 
-Status: baseline · 2026-11-24
+Status: baseline · 2026-11-25
 
 Three targets are named. The vendor copies read for this page live under `docs/3rd-party/`. That directory is gitignored ([D-0015](decisions.md#d-0015-gitignore)). A pin in this file is a reading of those documents. It is not a Kconfig value until [D-0016](decisions.md#d-0016-core-basic-map), [D-0017](decisions.md#d-0017-a1s-kit), or [D-0018](decisions.md#d-0018-atom-codec) says so. Unset stays closed ([software](software.md)).
 
@@ -172,15 +172,40 @@ The schematic's DIP switch matches table 9 of V1.1. ON connects that function. T
 
 KEY2 is present only while position 1 is the one GPIO13 position that is ON. Phase 1 does not need the card, so GPIO13 can stay on KEY2.
 
-The JTAG header is MTDO on GPIO15, MTCK on GPIO13, MTDI on GPIO12, MTMS on GPIO14. The other headers carry GPIO21, GPIO22, GPIO19, GPIO23, GPIO18, GPIO5, and RXD0, TXD0, reset, GPIO0. The datasheet's 14-pin list is GND, IO0, reset, TX0, RX0, 3.3 V, 3.3 V, IO21, IO22, IO19, IO23, IO18, IO5, GND. KEY3 through KEY6, and the amplifier control, use those pins. LED4 is GPIO22. LED5 is GPIO19. An added screen does not get those pins for free.
+The JTAG header is MTDO on GPIO15, MTCK on GPIO13, MTDI on GPIO12, MTMS on GPIO14. The other headers carry GPIO21, GPIO22, GPIO19, GPIO23, GPIO18, GPIO5, and RXD0, TXD0, reset, GPIO0. The datasheet's 14-pin list is GND, IO0, reset, TX0, RX0, 3.3 V, 3.3 V, IO21, IO22, IO19, IO23, IO18, IO5, GND. KEY3 through KEY6, and the amplifier control, use those pins. LED4 is GPIO22. LED5 is GPIO19. The added screen uses the pins this test leaves free ([D-0026](decisions.md#d-0026-audio-kit-screen)).
 
 Two Micro-USB sockets: one is the UART, one is power. The power sheet has one cell and a charger whose pins are TEMP, PROG, CHRG, and STDBY. Charge and standby each have a lamp. That cell is the pack on this board ([P-0021](pitfalls.md#p-0021-parallel-cells)).
 
 The parameter table prints 82×37 mm. The difference table prints 82×73 mm for both the onboard-antenna board and the IPEX board.
 
+### Screen
+
+The added panel is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). The controller datasheet is the ILI9341, V1.05. The wiki spells that part IL9341. The glass is 240×320. This UI uses it rotated to 320×240, the same grid as the Core ([ui design](ui-design.md)). The module is 70.5×43.3 mm. The active area is 36.72×48.96 mm.
+
+The schematic has no level translator. VCC at 3.3 V makes the logic 3.3 V. VCC at 5 V makes the logic 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)). The kit header supplies 3.3 V. The interface is 4-wire SPI, mode 0, write only. The panel's data-out pin is not wired to the connector.
+
+J1, and the wiki's cable table, use this order. J2 is the other 8-pin socket of the same nets.
+
+| Pin | Signal | Role |
+| --- | --- | --- |
+| 1 | VCC | Supply |
+| 2 | GND | Ground |
+| 3 | DIN | SPI data into the panel |
+| 4 | SCK | SPI clock |
+| 5 | CS | Chip select, active low |
+| 6 | DC | Low is a command, high is pixel data |
+| 7 | RST | Reset. Low while power comes up, then high |
+| 8 | BL | Backlight |
+
+The Raspberry Pi, STM32, and Arduino columns on the wiki are those boards' examples ([P-0011](pitfalls.md#p-0011-foreign-pins)).
+
+BL drives an NPN base through 1 kΩ. A 10 kΩ resistor holds that base at VCC, so an open BL pin leaves the backlight on. The emitter is ground. The collector sinks four LED cathodes, each through 39 Ω. The LED current comes from VCC. High on BL turns the backlight on. PWM on BL is how this module dims. The module has no touch controller.
+
+One panel may hold CS low. The clock stays idle until a transfer. RST is still low at power-up. Which kit GPIO drives DIN, SCK, DC, and BL, and whether CS and RST are driven or held, is the open assignment.
+
 ### Still open on this kit
 
-The screen is still unchosen. The pin-map test, the LCD choice, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on this board are the last step of phase 2 ([D-0017](decisions.md#d-0017-a1s-kit), [D-0003](decisions.md#d-0003-boards)). The working key map, not a final one, is KEY1 Previous, KEY3 Activate with a long press as Back, and KEY5 Next ([D-0020](decisions.md#d-0020-button-map)). KEY5 is GPIO18. One Figure 7 label uses that pin as SDA. GPIO5 is KEY6, and the other open question is whether GPIO5 is the bit clock. The map follows whichever label a test on this module confirms. The active level of the amplifier CTRL pin is the part's own pin, and the sheet only names the net ShutDown.
+The Figure 7 label and the GPIO assignment for the Waveshare module are still open. That test, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on this board, are the last step of phase 2 ([D-0017](decisions.md#d-0017-a1s-kit), [D-0003](decisions.md#d-0003-boards)). The working key map, not a final one, is KEY1 Previous, KEY3 Activate with a long press as Back, and KEY5 Next ([D-0020](decisions.md#d-0020-button-map)). KEY5 is GPIO18. One Figure 7 label uses that pin as SDA. GPIO5 is KEY6, and the other open question is whether GPIO5 is the bit clock. The map follows whichever label a test on this module confirms. The active level of the amplifier CTRL pin is the part's own pin, and the sheet only names the net ShutDown.
 
 ## Atom Lite stack
 
@@ -216,6 +241,8 @@ Stored under `docs/3rd-party/`. Not in git.
 | `m5stack/A014_M5GO_Bottom_schematic.pdf` | M5GO Bottom schematic |
 | `m5stack/ILI9342C.pdf` | Panel controller named for the later Basic |
 | `m5stack/IP5306_REG_V1.4.pdf` | IP5306 register note |
+| `waveshare/2.4inch_LCD_Module_Sch.pdf` | Waveshare 2.4inch LCD Module schematic |
+| `waveshare/ILI9341_DS.pdf` | ILI9341 datasheet, V1.05, 2010-12-27 |
 
 The pages those files came from:
 
@@ -224,3 +251,4 @@ The pages those files came from:
 - [Module Audio, SKU M144](https://docs.m5stack.com/en/module/Module_Audio)
 - [Atom Lite, SKU C008](https://docs.m5stack.com/en/core/Atom-Lite)
 - [Atomic Battery Base, SKU A151](https://docs.m5stack.com/en/atom/Atomic_Battery_Base)
+- [Waveshare 2.4inch LCD Module](https://www.waveshare.com/wiki/2.4inch_LCD_Module)

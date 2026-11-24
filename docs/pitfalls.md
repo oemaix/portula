@@ -1,6 +1,6 @@
 # Pitfalls
 
-Status: baseline · 2026-11-24
+Status: baseline · 2026-11-25
 
 Open entries are binding. Do not delete an entry. Mark it resolved, with the reason, when it stops applying. New entries take the next id and are added in the same change that discovered them.
 
@@ -73,8 +73,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0011 Foreign pins
 
 - **Status:** Open
-- **Avoid:** Do not copy Core2, Stamp Pico, or Atom Lite GPIO numbers into another board's profile.
-- **Why:** The same GPIO index on two modules is not the same net. Profiles carry their own Kconfig. Unset means the bus stays closed ([software](software.md)).
+- **Avoid:** Do not copy Core2, Stamp Pico, or Atom Lite GPIO numbers into another board's profile. Do not copy the Waveshare wiki's Raspberry Pi, STM32, or Arduino pin tables onto the Audio Kit.
+- **Why:** The same GPIO index on two modules is not the same net. Those wiki columns are the demo boards' pins. Profiles carry their own Kconfig. Unset means the bus stays closed ([software](software.md), [D-0026](decisions.md#d-0026-audio-kit-screen)).
 
 ### P-0012 One clock master
 
@@ -98,7 +98,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not open the Audio Kit codec or panel profile before the end of phase 2. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. The kit's pin labels and LCD are open until the last step of phase 2, which runs line-to-Bluetooth and Bluetooth-to-the-jack on that board ([D-0003](decisions.md#d-0003-boards)).
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. The kit's codec labels and the Waveshare pin assignment stay open until the last step of phase 2, which runs line-to-Bluetooth and Bluetooth-to-the-jack on that board ([D-0003](decisions.md#d-0003-boards), [D-0026](decisions.md#d-0026-audio-kit-screen)).
 
 ### P-0016 One navigation model
 
@@ -116,7 +116,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not paint a 320×240 frame from the main task. Do not decide the color of every pixel in a loop on that task. Do not leave `CONFIG_ESP_MAIN_TASK_STACK_SIZE` at 3584 once a panel is brought up.
-- **Why:** On the Core2 the first paint overflowed 3584 bytes and the chip reboot-looped (`A stack overflow in task main`). A per-pixel walk took seconds and blocked input. Blocks are filled as areas. This ESP32's LCD SPI cannot DMA from PSRAM. `sdkconfig.defaults` sets 16384 so the first panel change does not repeat that overflow. Re-measure on the Core Basic panel, which is 320×240 SPI. The Audio Kit has no panel; the measurement for that profile waits until [D-0017](decisions.md#d-0017-a1s-kit) names a screen. Do not copy the Core2 GPIO map with the stack size.
+- **Why:** On the Core2 the first paint overflowed 3584 bytes and the chip reboot-looped (`A stack overflow in task main`). A per-pixel walk took seconds and blocked input. Blocks are filled as areas. This ESP32's LCD SPI cannot DMA from PSRAM. `sdkconfig.defaults` sets 16384 so the first panel change does not repeat that overflow. Re-measure on the Core Basic panel, which is 320×240 SPI. The Audio Kit panel is the Waveshare module ([D-0026](decisions.md#d-0026-audio-kit-screen)). The measurement for that profile waits until [D-0017](decisions.md#d-0017-a1s-kit) assigns its pins. Do not copy the Core2 GPIO map with the stack size.
 
 ### P-0019 Leftover sdkconfig
 
@@ -344,4 +344,10 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not add ESP-ADF, an ADF pipeline, `arduino-audio-tools`, or the Arduino `ESP32-A2DP` library. Do not paint with M5Unified, M5GFX, LovyanGFX, or LVGL.
-- **Why:** The image is C on ESP-IDF v6.1 ([D-0005](decisions.md#d-0005-framework)). ADF is a second framework, and it is not this IDF pin. Its pipelines and default tasks compete with Classic Bluetooth or Wi-Fi on a chip that has no PSRAM ([P-0004](#p-0004-sbc-first), [P-0018](#p-0018-panel-paint)). I2S, the codec, and A2DP stay in this image. The panel is area fills from `ui` ([ui design](ui-design.md#painting)).
+- **Why:** The image is C on ESP-IDF v6.1 ([D-0005](decisions.md#d-0005-framework)). ADF is a second framework, and it is not this IDF pin. Its pipelines and default tasks compete with Classic Bluetooth or Wi-Fi on a chip that has no PSRAM ([P-0004](#p-0004-sbc-first), [P-0018](#p-0018-panel-paint)). I2S, the codec, and A2DP stay in this image. The panel is area fills from `ui` ([ui design](ui-design.md#painting)). The Waveshare wiki's Arduino demo is not this driver ([D-0026](decisions.md#d-0026-audio-kit-screen)).
+
+### P-0057 Waveshare logic level
+
+- **Status:** Open
+- **Avoid:** Do not power the Waveshare 2.4inch LCD Module from 5 V while it is wired to the Audio Kit.
+- **Why:** The module schematic has no level translator. The wiki states that a 5 V supply makes the logic pins 5 V, and a 3.3 V supply makes them 3.3 V. The kit header is 3.3 V ([hardware](hardware.md), [D-0026](decisions.md#d-0026-audio-kit-screen)).

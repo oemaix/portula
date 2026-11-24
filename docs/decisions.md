@@ -1,6 +1,6 @@
 # Decisions
 
-Status: baseline · 2026-11-24
+Status: baseline · 2026-11-25
 
 Ids are stable. A new decision takes the next number. Status is Decided or Undecided. A recommendation is not a decision.
 
@@ -22,7 +22,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0014](#d-0014-jacks) | Decided | Confirm each jack before selecting a codec mux |
 | [D-0015](#d-0015-gitignore) | Decided | Scratch, vendor copies, build output, and `.env` stay untracked |
 | [D-0016](#d-0016-core-basic-map) | Decided | 2018.03 Core: M144 side A, one cell in the GO Bottom |
-| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit codec pins, then the screen |
+| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit codec pins and LCD GPIOs |
 | [D-0018](#d-0018-atom-codec) | Undecided | Atom Lite codec, which must include a DAC |
 | [D-0019](#d-0019-network-sender) | Undecided | AirPlay and DLNA roles for the line sender |
 | [D-0020](#d-0020-button-map) | Undecided | Working map KEY1, KEY3, KEY5. Not final until the module test |
@@ -31,6 +31,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0023](#d-0023-remote) | Undecided | Git remote |
 | [D-0024](#d-0024-branch-and-commit-names) | Decided | Topic branches and commit subjects |
 | [D-0025](#d-0025-network-renderer) | Undecided | AirPlay and DLNA roles for the renderer |
+| [D-0026](#d-0026-audio-kit-screen) | Decided | Waveshare 2.4inch LCD on the Audio Kit |
 
 ## Decided
 
@@ -51,9 +52,9 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0003 Boards
 
 - **Status:** Decided
-- **Choice:** Bring up the M5 Core Basic (2018.3) with Module Audio and the M5 GO Bottom, and the ESP32-Audio-Kit V2.2 with a small I2C or SPI screen, before the M5 Atom Lite stack.
-- **Source:** Project decision, 2026-11-23. The Atom Lite middle board is still unbuilt. On 2026-11-24 the audio module was named M144 and the kit was named the ESP32-Audio-Kit V2.2. The same day the kit moved to the end of phase 2: its pin labels and its screen are still open, and the test there runs only after both Bluetooth modes exist on the Core.
-- **Consequence:** Phase 1 and phase 2 land on the Core Basic. The last step of phase 2 is the Audio Kit pin-map test, the LCD choice, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on that board ([roadmap](roadmap.md), [D-0017](#d-0017-a1s-kit)). The Atom Lite profile exists so the image has one place to name it, and no driver is written for it until the board exists.
+- **Choice:** Bring up the M5 Core Basic (2018.3) with Module Audio and the M5 GO Bottom, and the ESP32-Audio-Kit V2.2 with the Waveshare 2.4inch LCD Module, before the M5 Atom Lite stack.
+- **Source:** Project decision, 2026-11-23. The Atom Lite middle board is still unbuilt. On 2026-11-24 the audio module was named M144 and the kit was named the ESP32-Audio-Kit V2.2. The same day the kit moved to the end of phase 2. On 2026-11-25 the screen was named ([D-0026](#d-0026-audio-kit-screen)). The kit GPIO assignment stays open until that test.
+- **Consequence:** Phase 1 and phase 2 land on the Core Basic. The last step of phase 2 is the Audio Kit pin-map test and a run of line-to-Bluetooth and Bluetooth-to-the-jack on that board ([roadmap](roadmap.md), [D-0017](#d-0017-a1s-kit)). The Atom Lite profile exists so the image has one place to name it, and no driver is written for it until the board exists.
 
 ### D-0004 One image
 
@@ -160,13 +161,20 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Source:** Chosen 2026-11-24 with the Core Basic layout. The scratch note's mode numbers were not kept. The accents follow [D-0009](#d-0009-phases). The 2018.03 panel is TN, so the hex values are the specified colors ([P-0054](pitfalls.md#p-0054-core-basic-panel)).
 - **Consequence:** [ui design](ui-design.md) is the palette. A later screen uses these tokens.
 
+### D-0026 Audio Kit screen
+
+- **Status:** Decided
+- **Choice:** The ESP32-Audio-Kit V2.2 screen is the Waveshare 2.4inch LCD Module. The controller is the ILI9341. The link is 4-wire SPI, the glass is 240×320, and the module is powered from 3.3 V.
+- **Source:** Chosen 2026-11-25. The module schematic and the ILI9341 datasheet are under `docs/3rd-party/waveshare/`. The wiki's Raspberry Pi and Arduino tables are not this board's pins.
+- **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. Which kit GPIO drives DIN, SCK, DC, CS, RST, and BL stays with the phase-2 test ([D-0017](#d-0017-a1s-kit)). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
+
 ## Undecided
 
 ### D-0017 A1S kit
 
 - **Status:** Undecided
-- **Question:** Which of the two Figure 7 labels is this ESP32-A1S, and then the screen controller and bus. Four codec nets agree. The bit clock and the I2C pair each have two GPIO labels ([hardware](hardware.md)). The kit has six keys and no panel.
-- **Blocks:** The Audio Kit profile until the end of phase 2. That step is one test: pick a Figure 7 label, choose the LCD, and run line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards)). One label shares KEY4, KEY5, and KEY6 with the codec ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
+- **Question:** Which of the two Figure 7 labels is this ESP32-A1S, and which kit GPIOs drive the Waveshare module. Four codec nets agree. The bit clock and the I2C pair each have two GPIO labels ([hardware](hardware.md)). The screen part is [D-0026](#d-0026-audio-kit-screen).
+- **Blocks:** The Audio Kit profile until the end of phase 2. That step is one test: pick a Figure 7 label, assign DIN, SCK, DC, CS, RST, and BL, and run line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards)). One label shares KEY4, KEY5, and KEY6 with the codec ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
 
 ### D-0018 Atom codec
 
