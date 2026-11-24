@@ -39,6 +39,6 @@ Pairing uses the screen. Inquiry is not the picker ([P-0025](pitfalls.md#p-0025-
 
 The screen posts a command. The bridge publishes one snapshot: mode, link, a short label, and the small status the home screen paints. PCM does not cross that seam ([D-0008](decisions.md#d-0008-seam)). GPIO numbers live in the board profile's Kconfig, not in the bridge's default file ([P-0011](pitfalls.md#p-0011-foreign-pins)).
 
-## What this skeleton runs
+## What this image runs
 
-`app_main` logs the profile. I2S, the codec, Bluetooth, Wi-Fi, and the panel are not started.
+`app_main` logs the profile. On the Core Basic profile it starts NVS and line to Bluetooth: the ES8388 ADC as I2S slave, an SBC A2DP source, the three face buttons, and the TN panel. It does not call `esp_wifi_init`. The Audio Kit and Atom Lite profiles do not open a bus. Phase 1 does not assign DOUT to I2S, so the bottom-board lamps are not clocked. SCLK and DIN stay loaded until those parts are lifted ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)).

@@ -302,7 +302,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not erase NVS on every boot. Do not ignore `ESP_ERR_NVS_NO_FREE_PAGES` or `ESP_ERR_NVS_NEW_VERSION_FOUND`.
-- **Why:** Erase drops the paired address. Those two errors are the ones that need one erase and a second `nvs_flash_init`. The skeleton does not call NVS yet ([software](software.md)).
+- **Why:** Erase drops the paired address. Those two errors are the ones that need one erase and a second `nvs_flash_init`. `app_main` follows that on the Core Basic profile ([software](software.md)).
 
 ### P-0050 Renderer before sender
 

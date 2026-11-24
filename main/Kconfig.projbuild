@@ -2,10 +2,11 @@ menu "Portula"
 
 choice PORTULA_BOARD
     prompt "Board profile"
-    default PORTULA_BOARD_UNSET
+    default PORTULA_BOARD_CORE_BASIC
     help
-        One image, one profile per build (D-0004). The first boards are
-        the Core Basic stack and the ESP32-A1S kit. Atom Lite stays
+        One image, one profile per build (D-0004). Phase 1 opens buses
+        only for the Core Basic stack. The Audio Kit profile stays
+        closed until the end of phase 2 (D-0017). Atom Lite stays
         unbuilt until that middle board exists (D-0003).
 
 config PORTULA_BOARD_UNSET
@@ -21,5 +22,138 @@ config PORTULA_BOARD_ATOM_LITE
     bool "M5 Atom Lite stack"
 
 endchoice
+
+comment "Pins are -1, and the codec address is 0x00, unless this profile's decision has closed them. A closed value still does not open a bus until the scan sees the part."
+
+config PORTULA_GPIO_BTN_PREV
+    int "Previous button GPIO (Core face A)"
+    range -1 39
+    default 39 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic face A. Input-only. Long press is not Back.
+
+config PORTULA_GPIO_BTN_ACTIVATE
+    int "Activate button GPIO (Core face B)"
+    range -1 39
+    default 38 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic face B. A hold of 750 ms is Back.
+
+config PORTULA_GPIO_BTN_NEXT
+    int "Next button GPIO (Core face C)"
+    range -1 39
+    default 37 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic face C.
+
+config PORTULA_GPIO_LCD_MOSI
+    int "Panel MOSI"
+    range -1 39
+    default 23 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_LCD_MISO
+    int "Panel MISO"
+    range -1 39
+    default 19 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_LCD_CLK
+    int "Panel clock"
+    range -1 39
+    default 18 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_LCD_CS
+    int "Panel chip select"
+    range -1 39
+    default 14 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_LCD_DC
+    int "Panel data/command"
+    range -1 39
+    default 27 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_LCD_RST
+    int "Panel reset"
+    range -1 39
+    default 33 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_LCD_BL
+    int "Panel backlight"
+    range -1 39
+    default 32 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_I2C_SDA
+    int "I2C SDA"
+    range -1 39
+    default 21 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_GPIO_I2C_SCL
+    int "I2C SCL"
+    range -1 39
+    default 22 if PORTULA_BOARD_CORE_BASIC
+    default -1
+
+config PORTULA_I2C_CODEC_ADDR
+    hex "Codec I2C address"
+    default 0x10 if PORTULA_BOARD_CORE_BASIC
+    default 0x00
+    help
+        0x00 means unset. The driver writes this address only after a scan
+        sees an ACK (P-0013). The module's STM32 address is not a symbol.
+
+config PORTULA_GPIO_I2S_MCLK
+    int "I2S master clock"
+    range -1 39
+    default 0 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic side A, D-0016. GPIO0 is also the boot strap. The
+        peripheral takes it after boot.
+
+config PORTULA_GPIO_I2S_BCLK
+    int "I2S bit clock"
+    range -1 39
+    default 13 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic side A SCLK. The M5GO Bottom ties an infrared LED to
+        this net (P-0051).
+
+config PORTULA_GPIO_I2S_WS
+    int "I2S word clock"
+    range -1 39
+    default 12 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic side A LRCK. GPIO12 is a flash-voltage strap. It is
+        driven only after boot.
+
+config PORTULA_GPIO_I2S_DOUT
+    int "I2S data out toward the codec"
+    range -1 39
+    default 15 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic side A DOUT. Phase 1 does not assign this pin to I2S.
+        The M5GO Bottom ties SK6812 data to this net (P-0051).
+
+config PORTULA_GPIO_I2S_DIN
+    int "I2S data in from the codec"
+    range -1 39
+    default 34 if PORTULA_BOARD_CORE_BASIC
+    default -1
+    help
+        Core Basic side A DIN. Input-only. The M5GO Bottom ties a
+        MAX4466 to this net through 0 ohm (P-0051).
 
 endmenu

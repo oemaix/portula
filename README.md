@@ -6,7 +6,7 @@ The name sits in the same series as the other two. Porta is the gate. Postern is
 
 Porta and Postern are halted. Porta reaches Spotify login and the track name, then the access point refuses the legacy audio key, so the jack stays silent. Postern, the Stamp Pico image, is unused until a project needs it again. Portula does not resume either tree. The jobs and the order are in [docs/roadmap.md](docs/roadmap.md).
 
-**Status:** Skeleton. The image logs the selected board profile and does nothing else. No board has been flashed from this tree.
+**Status:** Phase 1 is in the tree for the Core Basic profile: line in to one SBC A2DP sink, with the screen that shows the link and picks a device. Other profiles leave their buses closed. No board has been flashed from this tree. A build is not a listening test.
 
 ## Jobs
 
@@ -61,8 +61,11 @@ The default terminal profile **Nix Develop** runs the same shell. The container 
 ```text
 README.md
 CMakeLists.txt              ESP-IDF project entry
-sdkconfig.defaults          ESP32 target and the main-task stack
-main/                       app_main logs the board profile
+sdkconfig.defaults          ESP32 target, Bluetooth, the large app partition
+main/                       profile, NVS init, start of one mode
+input/                      face buttons to the four actions
+ui/                         panel and the screen stack
+bridge/                     codec, I2S, A2DP source
 docs/                       specification
 docs/3rd-party/             vendor datasheets and schematics (not tracked)
 flake.nix                   development shell

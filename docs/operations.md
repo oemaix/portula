@@ -116,4 +116,4 @@ The rules under `.cursor/rules/` apply in every session. They point at this suit
 
 - It does not select a baud rate or a flash offset.
 - It does not flash a board by itself.
-- It does not build a host-side test. There is no logic to test yet.
+- It does not build a host-side test. A passing `idf.py build` is not a listening test ([P-0045](pitfalls.md#p-0045-build-is-not-a-listening-test)).

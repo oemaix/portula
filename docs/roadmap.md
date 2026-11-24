@@ -1,8 +1,8 @@
 # Roadmap
 
-Status: baseline · 2026-11-25
+Status: phase 1 in the tree · 2026-11-25
 
-The skeleton logs a board profile. No codec, radio, panel, or flash is in the tree. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
+The image implements phase 1 on the Core Basic profile. The Audio Kit and Atom Lite profiles still log and leave their buses closed. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
 
 ## Phase 1
 

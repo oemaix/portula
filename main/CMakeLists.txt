@@ -1,1 +1,4 @@
-idf_component_register(SRCS "app_main.c")
+idf_component_register(
+    SRCS "app_main.c"
+    REQUIRES nvs_flash bridge ui
+)

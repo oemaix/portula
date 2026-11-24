@@ -14,11 +14,16 @@
  * limitations under the License.
  */
 
+#include "esp_err.h"
 #include "esp_log.h"
+#include "nvs_flash.h"
+
+#include "portula_bridge.h"
+#include "portula_ui.h"
 
 static const char *TAG = "portula";
 
-void app_main(void)
+static void log_profile(void)
 {
 #if defined(CONFIG_PORTULA_BOARD_CORE_BASIC)
     ESP_LOGI(TAG, "board profile: core-basic");
@@ -28,5 +33,36 @@ void app_main(void)
     ESP_LOGI(TAG, "board profile: atom-lite");
 #else
     ESP_LOGI(TAG, "board profile: unset");
+#endif
+}
+
+static esp_err_t nvs_open_store(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        err = nvs_flash_erase();
+        if (err != ESP_OK) {
+            return err;
+        }
+        err = nvs_flash_init();
+    }
+    return err;
+}
+
+void app_main(void)
+{
+    log_profile();
+
+#if defined(CONFIG_PORTULA_BOARD_CORE_BASIC)
+    esp_err_t err = nvs_open_store();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "nvs init failed: %s", esp_err_to_name(err));
+        return;
+    }
+    portula_bridge_init();
+    portula_ui_start();
+#else
+    /* Audio Kit and Atom Lite stay closed in phase 1 (D-0003, D-0017). */
+    ESP_LOGI(TAG, "phase 1 buses stay closed for this profile");
 #endif
 }

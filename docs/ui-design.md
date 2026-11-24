@@ -86,7 +86,11 @@ Activate on a mode row selects it. Starting a mode stops the mode that was runni
 
 ## Devices
 
-Devices is the picker ([UC-02](use-cases.md#uc-02-pair-headphones)). Rows are sinks the bridge remembers and sinks the inquiry has found. A search row is in the list. Activate connects a focused sink, or disconnects the connected one. The first answering device is not the connection ([P-0025](pitfalls.md#p-0025-pairing-needs-the-screen)). A signal figure is shown when the inquiry has one. Back returns to Home.
+Devices is the picker ([UC-02](use-cases.md#uc-02-pair-headphones)). Rows are sinks the bridge remembers and sinks the inquiry has found. A search row is in the list. Activate connects a focused sink, or disconnects the connected one. The first answering device is not the connection ([P-0025](pitfalls.md#p-0025-pairing-needs-the-screen)). A signal figure is shown when the inquiry has one. The list is drawn again when the peer generation in the snapshot changes, including a name that arrives after inquiry. Back returns to Home.
+
+## Pairing
+
+Numeric comparison replaces the body on any screen. The six-digit value is the stack's number. Activate accepts it. Back rejects it. Previous and Next do nothing while it is up. The request is answered only for the address the listener selected. A legacy PIN and a passkey entry are rejected without a screen.
 
 ## Settings
 
