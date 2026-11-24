@@ -1,6 +1,6 @@
 # Architecture
 
-Status: baseline · 2026-11-23
+Status: baseline · 2026-11-24
 
 Portula is one ESP32 and one image. A board profile is chosen when the image is built ([D-0004](decisions.md#d-0004-one-image)). The radio runs one mode:
 
@@ -17,15 +17,15 @@ Starting one mode stops the others. A second module is not added to keep Wi-Fi a
 
 | Order | Target | What it must provide | When |
 | --- | --- | --- | --- |
-| First | Core Basic (2018.3) + M5 Audio + M5 GO Bottom | Screen, buttons, a codec with ADC and DAC, a battery base | Phase 1 |
-| First | ESP32-A1S kit + a small I2C or SPI screen | The module's codec and jacks, buttons, a screen whose part is not chosen | Phase 1 |
+| First | Core Basic PCB 2018.03 + Module Audio (M144) + M5GO Bottom (A014) | 320×240 TN panel, three buttons, an ES8388, a battery. The bottom board shares I2S pins with the module | Phase 1 and phase 2 |
+| First | ESP32-Audio-Kit V2.2 + a small I2C or SPI screen | ESP32-A1S with an ES8388, six keys, jacks. The kit itself has no panel | End of phase 2 |
 | Later | Atom Lite + codec board + Atomic Battery Base | One button, one RGB LED, no screen. The codec board has to include a DAC before phase 2 | After that board exists |
 
 Details and the unchecked items are [hardware](hardware.md).
 
 ## Clocks
 
-One side drives the I2S bit clock and word clock. The codec is the master where the ESP32 cannot produce the master clock the codec requires, which is the Atom Lite candidate. The Core Basic and A1S clocks are not assigned until those pin maps exist ([P-0012](pitfalls.md#p-0012-one-clock-master)).
+One side drives the I2S bit clock and word clock. The codec is the master where the ESP32 cannot produce the master clock the codec requires. That is the Atom Lite case: GPIO0, GPIO1, and GPIO3 are not on its header. On the 2018.03 Core, M144 side A puts MCLK on GPIO0, the bit clock on GPIO13, and the word clock on GPIO12 ([D-0016](decisions.md#d-0016-core-basic-map)). On the Audio Kit both readings of Figure 7 put MCLK on GPIO0 and the word clock on GPIO25. The bit clock is GPIO5 in one label and GPIO27 in the other ([hardware](hardware.md), [P-0012](pitfalls.md#p-0012-one-clock-master)).
 
 The sample format is 16-bit stereo at 44.1 kHz or 48 kHz. This chip does not resample ([D-0006](decisions.md#d-0006-pcm)).
 
@@ -37,7 +37,7 @@ Pairing uses the screen. Inquiry is not the picker ([P-0025](pitfalls.md#p-0025-
 
 ## Seams
 
-The screen posts a command. The bridge publishes a snapshot: mode, link, and a short label. PCM does not cross that seam ([D-0008](decisions.md#d-0008-seam)). GPIO numbers live in the board profile's Kconfig, not in the bridge's default file ([P-0011](pitfalls.md#p-0011-foreign-pins)).
+The screen posts a command. The bridge publishes one snapshot: mode, link, a short label, and the small status the home screen paints. PCM does not cross that seam ([D-0008](decisions.md#d-0008-seam)). GPIO numbers live in the board profile's Kconfig, not in the bridge's default file ([P-0011](pitfalls.md#p-0011-foreign-pins)).
 
 ## What this skeleton runs
 

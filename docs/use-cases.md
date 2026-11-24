@@ -1,6 +1,6 @@
 # Use cases
 
-Status: baseline · 2026-11-23
+Status: baseline · 2026-11-24
 
 The listener is one person with the device, a 3.5 mm source or a pair of headphones. The phone is a Bluetooth peer in phase 2. In phase 3 a network peer sends one stream. In phase 4 a network receiver plays the jack. The phone is not a Portula application.
 
@@ -16,7 +16,7 @@ The listener opens the device list, waits for a discovery result, and activates 
 
 ### UC-03 Leave a screen
 
-Back returns to the previous screen. On the root screen it does nothing visible.
+Back returns to the previous screen. On the home screen, Back leaves a captured level and stays on that screen. With no capture, Back does nothing visible.
 
 ### UC-04 See that nothing is playing
 
@@ -44,4 +44,4 @@ The listener selects the line-to-network mode. A receiver that speaks the chosen
 
 ### UC-07 Move and confirm
 
-Previous and Next move the focus. Activate runs the focused row. The same four actions cover every screen ([D-0007](decisions.md#d-0007-ui)).
+Previous and Next move the focus. While a level is captured they step that level, and holding them repeats the step. Activate runs the focused stop. The same four actions cover every screen ([D-0007](decisions.md#d-0007-ui), [ui design](ui-design.md#actions)).

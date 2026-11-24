@@ -19,3 +19,5 @@
 
 # Written by the devcontainer initializeCommand.
 .devcontainer/host-user
+
+/docs/3rd-party/

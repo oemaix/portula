@@ -1,6 +1,6 @@
 # Pitfalls
 
-Status: baseline · 2026-11-23
+Status: baseline · 2026-11-24
 
 Open entries are binding. Do not delete an entry. Mark it resolved, with the reason, when it stops applying. New entries take the next id and are added in the same change that discovered them.
 
@@ -32,7 +32,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not treat AAC as the first Bluetooth codec to bring up. Do not treat a linked AAC encoder as a passed session.
-- **Why:** An ESP32 without PSRAM can run out of RAM with an AAC encoder plus A2DP. The Atom Lite candidate has no PSRAM. The other two boards have not been measured. SBC is the session that has to pass ([D-0006](decisions.md#d-0006-pcm)). Record the free heap after the Bluetooth stack is up, on that board, before AAC is called done.
+- **Why:** An ESP32 without PSRAM can run out of RAM with an AAC encoder plus A2DP. The 2017 Core sheet has no PSRAM. The Atom Lite page lists none. The Audio Kit datasheet V1.1 states 64 Mbit of PSRAM, and that figure is not a measurement of free heap. SBC is the session that has to pass ([D-0006](decisions.md#d-0006-pcm)). Record the free heap after the Bluetooth stack is up, on that board, before AAC is called done.
 
 ### P-0005 No resample
 
@@ -61,14 +61,14 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0009 Input-only GPIO
 
 - **Status:** Open
-- **Avoid:** Do not use GPIO34, GPIO35, GPIO36, or GPIO37 as an output.
-- **Why:** On the ESP32 those pins are input-only. A data output assigned to one of them never drives.
+- **Avoid:** Do not use GPIO34, GPIO35, GPIO36, GPIO37, GPIO38, or GPIO39 as an output.
+- **Why:** On the ESP32 those pins are input-only. A data output assigned to one of them never drives. The Core face buttons are GPIO39, GPIO38, and GPIO37. Audio Kit KEY1 is GPIO36.
 
 ### P-0010 Jacks
 
 - **Status:** Open
 - **Avoid:** Do not treat the two 3.5 mm jacks on a codec board as a symmetric line-in and line-out pair.
-- **Why:** On M5 Audio, as Porta used it, the TRS jack is microphone only and the TRRS jack is the headphone output. Confirm the mux on this stack before phase 1 selects an input ([D-0014](decisions.md#d-0014-jacks)). The A1S jacks are unread ([P-0024](#p-0024-a1s-pin-map)).
+- **Why:** Module Audio (M144) wires the TRS jack as microphone only and the TRRS jack as headphone output plus microphone. On the Audio Kit V2.2 schematic, J1 is the stereo line input and J2 is the headphone output. The two onboard microphones are a third input. Phase 1 on that board uses J1 ([D-0014](decisions.md#d-0014-jacks), [hardware](hardware.md)).
 
 ### P-0011 Foreign pins
 
@@ -97,8 +97,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0015 Phase creep
 
 - **Status:** Open
-- **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess.
+- **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not open the Audio Kit codec or panel profile before the end of phase 2. Do not start the Atom Lite drivers while that board is unbuilt.
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. The kit's pin labels and LCD are open until the last step of phase 2, which runs line-to-Bluetooth and Bluetooth-to-the-jack on that board ([D-0003](decisions.md#d-0003-boards)).
 
 ### P-0016 One navigation model
 
@@ -116,7 +116,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not paint a 320×240 frame from the main task. Do not decide the color of every pixel in a loop on that task. Do not leave `CONFIG_ESP_MAIN_TASK_STACK_SIZE` at 3584 once a panel is brought up.
-- **Why:** On the Core2 the first paint overflowed 3584 bytes and the chip reboot-looped (`A stack overflow in task main`). A per-pixel walk took seconds and blocked input. Blocks are filled as areas. This ESP32's LCD SPI cannot DMA from PSRAM. `sdkconfig.defaults` sets 16384 so the first panel change does not repeat that overflow. Re-measure on the Core Basic and on the A1S screen. Do not copy the Core2 GPIO map with the stack size.
+- **Why:** On the Core2 the first paint overflowed 3584 bytes and the chip reboot-looped (`A stack overflow in task main`). A per-pixel walk took seconds and blocked input. Blocks are filled as areas. This ESP32's LCD SPI cannot DMA from PSRAM. `sdkconfig.defaults` sets 16384 so the first panel change does not repeat that overflow. Re-measure on the Core Basic panel, which is 320×240 SPI. The Audio Kit has no panel; the measurement for that profile waits until [D-0017](decisions.md#d-0017-a1s-kit) names a screen. Do not copy the Core2 GPIO map with the stack size.
 
 ### P-0019 Leftover sdkconfig
 
@@ -140,7 +140,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not drive the board speaker and the module codec at the same time until the pin map shows two I2S peripherals.
-- **Why:** On the Core2 the internal speaker used the M-Bus I2S pins the codec needs. The 2018 Core Basic map is not that board ([P-0011](#p-0011-foreign-pins)). Until it is read, leave the speaker off when M5 Audio is in use.
+- **Why:** On the Core2 the internal speaker used the M-Bus I2S pins the codec needs. The 2017 Core sheet is not that board: its speaker is the GPIO25 DAC and an NS4148 ([hardware](hardware.md)). Leave that speaker off until a profile turns it on. It is a second analog output, and it is not permission to ignore the M5GO Bottom short on the I2S pins ([P-0051](#p-0051-audio-and-go-bottom)).
 
 ### P-0023 ADC only
 
@@ -152,7 +152,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not invent ESP32-A1S pins, jack wiring, flash size, or a codec address from a secondary article.
-- **Why:** No datasheet is in this tree ([D-0017](decisions.md#d-0017-a1s-kit)). A profile that is unset does not open a bus.
+- **Why:** The V2.2 schematic and the V1.1 datasheet are in `docs/3rd-party/` and they are this board. Figure 7 of the module specification is a blurred schematic and it labels the bit clock and the I2C pair twice ([hardware](hardware.md)). Both labels stay written down. A test on this module picks one. A profile that is unset does not open a bus ([D-0017](decisions.md#d-0017-a1s-kit)).
 
 ### P-0025 Pairing needs the screen
 
@@ -309,3 +309,39 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not implement the phase 4 line sender inside phase 3. Do not treat AirPlay 2 as the renderer or as the sender. Do not add a decoder so the renderer can accept every format a peer might send. Do not describe a DLNA renderer as a mirror of the phone's current audio.
 - **Why:** Phase 3 plays one received stream on the jack. Phase 4 sends the jack outward ([D-0009](decisions.md#d-0009-phases)). AirPlay 2 pairing and encryption have no open stack that fits this chip. A DLNA renderer fetches a URL a control point names. The first session stays 16-bit stereo at 44.1 kHz or 48 kHz ([D-0006](decisions.md#d-0006-pcm)). Which protocol phase 3 speaks is [D-0025](decisions.md#d-0025-network-renderer).
+
+### P-0051 Audio and GO Bottom
+
+- **Status:** Open
+- **Avoid:** Do not stack Module Audio (M144) on the M5GO Bottom (A014) and treat the I2S pins as free. Do not "leave the lamps off" and call the short fixed.
+- **Why:** A014 ties an infrared LED to GPIO13, SK6812 data to GPIO15, and a MAX4466 output to GPIO34 through 0 Ω. With M144 on side A those are SCLK, DOUT, and DIN ([D-0016](decisions.md#d-0016-core-basic-map), [hardware](hardware.md)). The microphone amplifier drives the wire. The Core cell on this stack was removed. Do not put it back beside the bottom cell ([P-0021](#p-0021-parallel-cells)).
+
+### P-0052 Audio Kit GPIO0
+
+- **Status:** Open
+- **Avoid:** Do not hold GPIO0 down while the Audio Kit codec is running. Do not turn on two DIP positions that share GPIO13 or GPIO15.
+- **Why:** The kit instruction sheet says GPIO0 is the codec clock, and it is also the boot strap. The V2.2 schematic gives GPIO13 to KEY2, TF DATA3, or JTAG MTCK, and GPIO15 to TF CMD or JTAG MTDO, each by its own ON position. Position 4 is MTCK on GPIO13 ([hardware](hardware.md)).
+
+### P-0053 M144 register sheet
+
+- **Status:** Open
+- **Avoid:** Do not code the headphone-insert bit, or the CTIA/OMTP default, from only one sentence of `M144_I2C_protocol.pdf`. Do not rewrite the STM32 I2C address.
+- **Why:** The register table and the prose in that sheet state each of those two facts both ways. The address defaults to 0x33 and can be saved into the module's flash. Read the bit on the stack. Leave the address alone ([hardware](hardware.md)).
+
+### P-0054 Core Basic panel
+
+- **Status:** Open
+- **Avoid:** Do not init the 2018.03 Core panel with the IPS color correction from M5Stack library v0.2.8. Do not treat that panel as the ILI9342C IPS part named on the current Basic page.
+- **Why:** The 2019.7 change is TN to IPS, and that library fix exists because the two panels invert each other. This PCB is marked 2018.03, and the picture looks like the TN panel. The SPI pins stay the 2017 sheet ([hardware](hardware.md)).
+
+### P-0055 Audio Kit codec pins
+
+- **Status:** Open
+- **Avoid:** Do not put either Figure 7 label into the Audio Kit profile before a test. Do not treat KEY4, KEY5, and KEY6 as free keys, and do not treat them as the codec bus, until that test.
+- **Why:** One label wires GPIO23 to SCL, GPIO18 to SDA, and GPIO5 to the bit clock. Those are KEY4, KEY5, and KEY6. The other label uses GPIO32, GPIO33, and GPIO27, which are not those keys ([hardware](hardware.md)). A press on the wrong guess loads the codec, or the link never starts.
+
+### P-0056 Second framework
+
+- **Status:** Open
+- **Avoid:** Do not add ESP-ADF, an ADF pipeline, `arduino-audio-tools`, or the Arduino `ESP32-A2DP` library. Do not paint with M5Unified, M5GFX, LovyanGFX, or LVGL.
+- **Why:** The image is C on ESP-IDF v6.1 ([D-0005](decisions.md#d-0005-framework)). ADF is a second framework, and it is not this IDF pin. Its pipelines and default tasks compete with Classic Bluetooth or Wi-Fi on a chip that has no PSRAM ([P-0004](#p-0004-sbc-first), [P-0018](#p-0018-panel-paint)). I2S, the codec, and A2DP stay in this image. The panel is area fills from `ui` ([ui design](ui-design.md#painting)).

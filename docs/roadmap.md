@@ -1,16 +1,18 @@
 # Roadmap
 
-Status: baseline · 2026-11-23
+Status: baseline · 2026-11-24
 
 The skeleton logs a board profile. No codec, radio, panel, or flash is in the tree. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
 
 ## Phase 1
 
-Line in to one A2DP sink, SBC, on the Core Basic stack and on the A1S kit. The screen can show the link and can pick a device. The electrical maps for those two boards are still open, and they block the codec bring-up ([D-0016](decisions.md#d-0016-core-basic-map), [D-0017](decisions.md#d-0017-a1s-kit)).
+Line in to one A2DP sink, SBC, on the Core Basic stack, with the screen that shows the link and picks a device. The vendor sheets and the bench switch are read in [hardware](hardware.md). Codec bring-up still has to lift the M5GO Bottom loads on SCLK, DOUT, and DIN ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). The Audio Kit stays closed in this phase ([D-0003](decisions.md#d-0003-boards)).
 
 ## Phase 2
 
-A2DP sink to the 3.5 mm output, on the same two boards, as its own mode. This phase needs a DAC on the chosen codec. An ADC-only part does not satisfy it ([P-0023](pitfalls.md#p-0023-adc-only)).
+A2DP sink to the 3.5 mm output on the Core Basic, as its own mode. This phase needs a DAC on the chosen codec. An ADC-only part does not satisfy it ([P-0023](pitfalls.md#p-0023-adc-only)).
+
+The last step is on the ESP32-Audio-Kit V2.2. A test on that module picks one Figure 7 label for the bit clock and for I2C, and names the LCD. The same step runs line-to-Bluetooth and Bluetooth-to-the-jack on the kit ([D-0017](decisions.md#d-0017-a1s-kit)).
 
 ## Phase 3
 

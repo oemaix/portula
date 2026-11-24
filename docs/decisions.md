@@ -1,6 +1,6 @@
 # Decisions
 
-Status: baseline · 2026-11-23
+Status: baseline · 2026-11-24
 
 Ids are stable. A new decision takes the next number. Status is Decided or Undecided. A recommendation is not a decision.
 
@@ -8,7 +8,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | --- | --- | --- |
 | [D-0001](#d-0001-name) | Decided | The product is named Portula |
 | [D-0002](#d-0002-jobs) | Decided | Four bridges, renderer before the line sender, and no Spotify |
-| [D-0003](#d-0003-boards) | Decided | Core Basic and the A1S kit before the Atom Lite stack |
+| [D-0003](#d-0003-boards) | Decided | Core Basic through phase 2. The Audio Kit test closes phase 2 |
 | [D-0004](#d-0004-one-image) | Decided | One image, one board profile, one radio mode |
 | [D-0005](#d-0005-framework) | Decided | C on ESP-IDF v6.1 through this nixpkgs pin |
 | [D-0006](#d-0006-pcm) | Decided | 16-bit stereo, 44.1 or 48 kHz, SBC first |
@@ -20,13 +20,13 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0012](#d-0012-python) | Decided | No project Python in the flake |
 | [D-0013](#d-0013-cursor-files) | Decided | Rules and the hook are tracked; the spec is `docs/` |
 | [D-0014](#d-0014-jacks) | Decided | Confirm each jack before selecting a codec mux |
-| [D-0015](#d-0015-gitignore) | Decided | Scratch, build output, and `.env` stay untracked |
-| [D-0016](#d-0016-core-basic-map) | Undecided | Core Basic electrical map |
-| [D-0017](#d-0017-a1s-kit) | Undecided | A1S kit identity, pins, and the screen |
+| [D-0015](#d-0015-gitignore) | Decided | Scratch, vendor copies, build output, and `.env` stay untracked |
+| [D-0016](#d-0016-core-basic-map) | Decided | 2018.03 Core: M144 side A, one cell in the GO Bottom |
+| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit codec pins, then the screen |
 | [D-0018](#d-0018-atom-codec) | Undecided | Atom Lite codec, which must include a DAC |
 | [D-0019](#d-0019-network-sender) | Undecided | AirPlay and DLNA roles for the line sender |
-| [D-0020](#d-0020-button-map) | Undecided | Which key emits which action |
-| [D-0021](#d-0021-palette) | Undecided | Colors |
+| [D-0020](#d-0020-button-map) | Undecided | Working map KEY1, KEY3, KEY5. Not final until the module test |
+| [D-0021](#d-0021-palette) | Decided | The UI palette and one accent per mode |
 | [D-0022](#d-0022-power-and-enclosure) | Undecided | Measured power, case, approvals |
 | [D-0023](#d-0023-remote) | Undecided | Git remote |
 | [D-0024](#d-0024-branch-and-commit-names) | Decided | Topic branches and commit subjects |
@@ -51,9 +51,9 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0003 Boards
 
 - **Status:** Decided
-- **Choice:** Bring up the M5 Core Basic (2018.3) with M5 Audio and the M5 GO Bottom, and the ESP32-A1S kit with a small I2C or SPI screen, before the M5 Atom Lite stack.
-- **Source:** Project decision, 2026-11-23. The Atom Lite middle board is still unbuilt.
-- **Consequence:** Phase 1 and phase 2 target the first two. The Atom Lite profile exists so the image has one place to name it, and no driver is written for it until the board exists.
+- **Choice:** Bring up the M5 Core Basic (2018.3) with Module Audio and the M5 GO Bottom, and the ESP32-Audio-Kit V2.2 with a small I2C or SPI screen, before the M5 Atom Lite stack.
+- **Source:** Project decision, 2026-11-23. The Atom Lite middle board is still unbuilt. On 2026-11-24 the audio module was named M144 and the kit was named the ESP32-Audio-Kit V2.2. The same day the kit moved to the end of phase 2: its pin labels and its screen are still open, and the test there runs only after both Bluetooth modes exist on the Core.
+- **Consequence:** Phase 1 and phase 2 land on the Core Basic. The last step of phase 2 is the Audio Kit pin-map test, the LCD choice, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on that board ([roadmap](roadmap.md), [D-0017](#d-0017-a1s-kit)). The Atom Lite profile exists so the image has one place to name it, and no driver is written for it until the board exists.
 
 ### D-0004 One image
 
@@ -67,7 +67,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** C on ESP-IDF v6.1, target `esp32`. `idf.py` comes from [hnaderi/espidf-nix](https://github.com/hnaderi/espidf-nix) followed to nixpkgs `nixos-26.05`. The entry is `nix develop`.
 - **Source:** Project decision, 2026-11-23. A2DP on this chip was already carried by Postern's shell. Porta's Rust and cspot path was the Spotify player, which this product does not have.
-- **Consequence:** Arduino, M5Unified as the application, PlatformIO, esp-hal, and a second IDF version stay out ([P-0032](pitfalls.md#p-0032-idf-flake)). The nixpkgs `esptool` package stays out ([P-0047](pitfalls.md#p-0047-esptool)).
+- **Consequence:** Arduino, M5Unified as the application, PlatformIO, esp-hal, and a second IDF version stay out ([P-0032](pitfalls.md#p-0032-idf-flake)). ESP-ADF and an Arduino panel library stay out ([P-0056](pitfalls.md#p-0056-second-framework)). The nixpkgs `esptool` package stays out ([P-0047](pitfalls.md#p-0047-esptool)).
 
 ### D-0006 PCM
 
@@ -81,14 +81,14 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** Previous, Next, Activate, and Back are the only navigation actions. The first boards use buttons and a screen. They do not use touch. The Atom Lite maps those actions later.
 - **Source:** Project decision, 2026-11-23. Porta kept one action set across the wheel, the buttons, and the touchscreen. The first Portula boards have no wheel and no touch.
-- **Consequence:** [P-0016](pitfalls.md#p-0016-one-navigation-model). The physical key map is [D-0020](#d-0020-button-map).
+- **Consequence:** [P-0016](pitfalls.md#p-0016-one-navigation-model). The Core Basic binding is [ui design](ui-design.md#actions). The Audio Kit keys stay [D-0020](#d-0020-button-map).
 
 ### D-0008 Seam
 
 - **Status:** Decided
-- **Choice:** The screen sends commands. The bridge publishes one snapshot: mode, link, and a short label. PCM stays in the bridge.
-- **Source:** Porta's panel/player seam, kept on 2026-11-23 without the player.
-- **Consequence:** [P-0017](pitfalls.md#p-0017-ui-seam).
+- **Choice:** The screen sends commands. The bridge publishes one snapshot: mode, link, a short label, and the small home-screen status (level step, meter bins, clip, jack presence when known, battery step). PCM stays in the bridge.
+- **Source:** Porta's panel/player seam, kept on 2026-11-23 without the player. Extended on 2026-11-24 so the home screen can show level and clip without samples crossing the seam.
+- **Consequence:** [P-0017](pitfalls.md#p-0017-ui-seam). The field list is [software](software.md) and [ui design](ui-design.md).
 
 ### D-0009 Phases
 
@@ -128,16 +128,16 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0014 Jacks
 
 - **Status:** Decided
-- **Choice:** Each board's input jack and output jack are confirmed before firmware selects a codec mux. M5 Audio on Porta was not a symmetric pair: TRS in, TRRS out. That is a hypothesis for the Core Basic stack, not a copied GPIO map.
-- **Source:** Porta Module Audio, restated on 2026-11-23.
-- **Consequence:** [P-0010](pitfalls.md#p-0010-jacks).
+- **Choice:** Each board's input jack and output jack are confirmed before firmware selects a codec mux. On Module Audio the TRS jack is microphone only and the TRRS jack is headphone output plus microphone. On the Audio Kit V2.2 schematic, J1 is the line input and J2 is the headphone output. Neither reading is a copied GPIO map.
+- **Source:** Porta Module Audio, restated on 2026-11-23. The M144 sheet was read on 2026-11-24. The Audio Kit V2.2 schematic was read the same day.
+- **Consequence:** [P-0010](pitfalls.md#p-0010-jacks). Module Audio's TRS and TRRS roles are now read. The Audio Kit's two jack functions are named and not yet matched to shells ([hardware](hardware.md)).
 
 ### D-0015 Gitignore
 
 - **Status:** Decided
-- **Choice:** `tmp/`, the ESP-IDF build directory, `sdkconfig`, `managed_components`, `.venv`, and `.env` are untracked. `tmp/design-notes/` remains scratch and decides nothing.
-- **Source:** The Porta and Postern ignore rules, kept on 2026-11-23. There is no `.env` yet and no `env.example`.
-- **Consequence:** Do not store a specification only under `tmp/`.
+- **Choice:** `tmp/`, `docs/3rd-party/`, the ESP-IDF build directory, `sdkconfig`, `managed_components`, `.venv`, and `.env` are untracked. `tmp/design-notes/` remains scratch and decides nothing. Vendor datasheets and schematics go in `docs/3rd-party/`. The facts a profile needs are written into `docs/` in the same change.
+- **Source:** The Porta and Postern ignore rules, kept on 2026-11-23. `docs/3rd-party/` was added on 2026-11-24 for the board documents. There is no `.env` yet and no `env.example`.
+- **Consequence:** Do not store a specification only under `tmp/` or only under `docs/3rd-party/`.
 
 ### D-0024 Branch and commit names
 
@@ -146,19 +146,27 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Source:** Project decision, 2026-11-23. The form comes from the earlier trees. Their categories, release-train names, and product names were not kept.
 - **Consequence:** `.cursor/rules/branches.mdc` and `.cursor/rules/commits.mdc`.
 
-## Undecided
-
 ### D-0016 Core Basic map
 
-- **Status:** Undecided
-- **Question:** Flash size, PSRAM, button GPIOs, speaker versus M5 Audio I2S, I2C addresses, and which cell is the pack, for the 2018.3 Core Basic with M5 Audio and the M5 GO Bottom.
-- **Blocks:** Codec and panel code for that profile.
+- **Status:** Decided
+- **Choice:** On the 2018.03 Core the only cell is the one in the M5GO Bottom. The Core's own cell was removed. The M144 switch has one position and it is set to side A. That connects DIN, DOUT, LRCK, SCLK, and MCLK to GPIO34, GPIO15, GPIO12, GPIO13, and GPIO0.
+- **Source:** Bench reading, 2026-11-24. The PCB mark, the USB-C trial, and the TN panel are recorded in [hardware](hardware.md).
+- **Consequence:** Those five GPIOs are the I2S map for this profile. GPIO13, GPIO15, and GPIO34 are still tied to the bottom board ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). Do not put the Core cell back in beside the bottom cell ([P-0021](pitfalls.md#p-0021-parallel-cells)). The face-button actions are [ui design](ui-design.md#actions). The Audio Kit keys stay [D-0020](#d-0020-button-map).
+
+### D-0021 Palette
+
+- **Status:** Decided
+- **Choice:** The colors in [ui design](ui-design.md#palette). Each mode has one accent. Warning is separate.
+- **Source:** Chosen 2026-11-24 with the Core Basic layout. The scratch note's mode numbers were not kept. The accents follow [D-0009](#d-0009-phases). The 2018.03 panel is TN, so the hex values are the specified colors ([P-0054](pitfalls.md#p-0054-core-basic-panel)).
+- **Consequence:** [ui design](ui-design.md) is the palette. A later screen uses these tokens.
+
+## Undecided
 
 ### D-0017 A1S kit
 
 - **Status:** Undecided
-- **Question:** Which development kit, which datasheet, the jack wiring, flash size, button GPIOs, and the screen controller and bus.
-- **Blocks:** Codec and panel code for that profile. A name from a secondary article is not a datasheet ([P-0024](pitfalls.md#p-0024-a1s-pin-map)).
+- **Question:** Which of the two Figure 7 labels is this ESP32-A1S, and then the screen controller and bus. Four codec nets agree. The bit clock and the I2C pair each have two GPIO labels ([hardware](hardware.md)). The kit has six keys and no panel.
+- **Blocks:** The Audio Kit profile until the end of phase 2. That step is one test: pick a Figure 7 label, choose the LCD, and run line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards)). One label shares KEY4, KEY5, and KEY6 with the codec ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
 
 ### D-0018 Atom codec
 
@@ -170,19 +178,13 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 
 - **Status:** Undecided
 - **Question:** Whether phase 4 is AirPlay, DLNA, or both, and which codecs the sender offers.
-- **Blocks:** Phase 4. Porta's receiver list (AirPlay 1, LPCM, WAV PCM, ALAC) was for a player, not for this sender.
+- **Blocks:** Phase 4. Porta's receiver list (AirPlay 1, LPCM, WAV PCM, ALAC) was for a player, not for this sender. The Core Basic has no PSRAM. The sender has to fit beside Wi-Fi after Bluetooth has stopped. A short PCM or DLNA push stays among the options. AirPlay 2 does not ([P-0050](pitfalls.md#p-0050-renderer-before-sender)).
 
 ### D-0020 Button map
 
 - **Status:** Undecided
-- **Question:** Which physical key is Previous, Next, Activate, and Back on each first board, including how three Core Basic keys cover four actions.
-- **Blocks:** `input`. The four actions are already decided.
-
-### D-0021 Palette
-
-- **Status:** Undecided
-- **Question:** The block colors.
-- **Blocks:** Nothing in phase 1 except the final look. A prototype may use interim colors and must be able to drop them.
+- **Question:** Whether the working Audio Kit map survives the module test. The working map matches the Core Basic face: KEY1 is Previous, KEY3 is Activate, a long press on KEY3 is Back, and KEY5 is Next. It is not the final map.
+- **Blocks:** Putting those keys into the kit profile before the test. KEY5 is GPIO18 on the kit schematic. One Figure 7 label calls GPIO18 the codec SDA. GPIO5 is KEY6, and one label calls GPIO5 the bit clock. Neither label is chosen ([D-0017](#d-0017-a1s-kit), [P-0055](pitfalls.md#p-0055-audio-kit-codec-pins), [hardware](hardware.md)). The Core Basic face stays A previous, B activate, long B back, C next ([ui design](ui-design.md#actions)).
 
 ### D-0022 Power and enclosure
 
@@ -200,4 +202,4 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 
 - **Status:** Undecided
 - **Question:** Whether phase 3 is an AirPlay receiver, a DLNA renderer, or both, and which encodings the first session accepts.
-- **Blocks:** Phase 3. AirPlay 2 is not the assumption ([P-0050](pitfalls.md#p-0050-renderer-before-sender)). A DLNA renderer plays a stream a control point names.
+- **Blocks:** Phase 3. AirPlay 2 is not the assumption ([P-0050](pitfalls.md#p-0050-renderer-before-sender)). A DLNA renderer plays a stream a control point names. The first session stays 16-bit stereo PCM at 44.1 kHz or 48 kHz. FLAC and ALAC are not assumed ([D-0006](#d-0006-pcm)).

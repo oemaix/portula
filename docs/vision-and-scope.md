@@ -1,6 +1,6 @@
 # Vision and scope
 
-Status: baseline · 2026-11-23
+Status: baseline · 2026-11-24
 
 ## Vision
 
@@ -9,7 +9,7 @@ Portula should feel like one small bridge, not like a development kit and not li
 ## In scope
 
 - The four jobs in [D-0002](decisions.md#d-0002-jobs), in the phases in [D-0009](decisions.md#d-0009-phases).
-- The Core Basic stack and the ESP32-A1S kit first. The Atom Lite stack after its codec board exists ([D-0003](decisions.md#d-0003-boards)).
+- The Core Basic stack and the ESP32-Audio-Kit V2.2 first. The Atom Lite stack after its codec board exists ([D-0003](decisions.md#d-0003-boards)).
 - One button-and-screen action set, large enough that a later screen does not invent a second model ([D-0007](decisions.md#d-0007-ui)).
 - One ESP-IDF image. The panel and the bridge meet at commands and a status snapshot ([D-0008](decisions.md#d-0008-seam)).
 - A Nix development shell, and an optional Ubuntu 26.04 devcontainer ([D-0005](decisions.md#d-0005-framework), [D-0011](decisions.md#d-0011-devcontainer)).
@@ -26,7 +26,7 @@ Portula should feel like one small bridge, not like a development kit and not li
 
 ## Phases
 
-Phase 1 is line in to A2DP on the two first boards, with enough UI to pair and to show the link. Phase 2 is A2DP to the jack on those boards. Phase 3 is the AirPlay or DLNA renderer on that jack. Phase 4 is the line sender. Later work does not land in an earlier phase ([P-0015](pitfalls.md#p-0015-phase-creep)).
+Phase 1 is line in to A2DP on the Core Basic, with enough UI to pair and to show the link. Phase 2 is A2DP to the jack on that stack, and its last step is the Audio Kit pin test, the LCD, and a run of both Bluetooth modes on the kit. Phase 3 is the AirPlay or DLNA renderer on the jack. Phase 4 is the line sender. Later work does not land in an earlier phase ([P-0015](pitfalls.md#p-0015-phase-creep)).
 
 ## Non-goals for the skeleton
 

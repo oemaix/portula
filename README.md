@@ -17,7 +17,7 @@ In this order:
 3. **Network to the jack.** One AirPlay or DLNA stream plays on the 3.5 mm output. Portula is the renderer.
 4. **Line to the network.** Audio from the 3.5 mm input is sent to an AirPlay or DLNA listener. Portula is the sender.
 
-The first two hardware targets are an M5 Core Basic stack and an ESP32-A1S kit. The M5 Atom Lite stack waits until its codec board exists. See [docs/architecture.md](docs/architecture.md).
+The first two hardware targets are an M5 Core Basic stack and an Ai-Thinker ESP32-Audio-Kit V2.2. The M5 Atom Lite stack waits until its codec board exists. See [docs/architecture.md](docs/architecture.md) and [docs/hardware.md](docs/hardware.md).
 
 ## Documentation
 
@@ -30,7 +30,7 @@ The first two hardware targets are an M5 Core Basic stack and an ESP32-A1S kit. 
 | [Requirements](docs/requirements.md) | Functional and non-functional requirements |
 | [UI design](docs/ui-design.md) | Buttons, screens, visual rules |
 | [Architecture](docs/architecture.md) | Boards, modes, radios |
-| [Hardware](docs/hardware.md) | The three targets, and what is still unchecked |
+| [Hardware](docs/hardware.md) | The three targets, what the vendor sheets say, and what is still open |
 | [Software](docs/software.md) | The image and the seams |
 | [Operations](docs/operations.md) | Devshell, container, editor, agent hook |
 | [Roadmap](docs/roadmap.md) | Phases and current status |
@@ -64,6 +64,7 @@ CMakeLists.txt              ESP-IDF project entry
 sdkconfig.defaults          ESP32 target and the main-task stack
 main/                       app_main logs the board profile
 docs/                       specification
+docs/3rd-party/             vendor datasheets and schematics (not tracked)
 flake.nix                   development shell
 .devcontainer/              optional Ubuntu 26.04 session on the host Nix
 .vscode/                    terminal profile and required extensions
