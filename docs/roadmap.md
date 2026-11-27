@@ -6,7 +6,7 @@ The image implements phase 1 on the Core Basic profile. The Audio Kit and Atom L
 
 ## Phase 1
 
-Line in to one A2DP sink, SBC, on the Core Basic stack, with the screen that shows the link and picks a device. The vendor sheets and the bench switch are read in [hardware](hardware.md). Codec bring-up still has to lift the M5GO Bottom loads on SCLK, DOUT, and DIN ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). The Audio Kit stays closed in this phase ([D-0003](decisions.md#d-0003-boards)).
+Line in to one A2DP sink, SBC, on the Core Basic stack, with the screen that shows the link and picks a device. The vendor sheets and the bench switch are read in [hardware](hardware.md). Codec bring-up still has to lift the M5GO Bottom loads on SCLK, DOUT, and DIN ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). The bench is considering removing that bottom ([D-0030](decisions.md#d-0030-core-pack)). The Audio Kit stays closed in this phase ([D-0003](decisions.md#d-0003-boards)).
 
 ## Phase 2
 

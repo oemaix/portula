@@ -134,7 +134,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not tie a cell in the Core, a cell in the GO Bottom, and any other pack together as one battery.
-- **Why:** Each charger has its own cell. Paralleling them cooks a cell. One pack has to be named before a case is closed.
+- **Why:** Each charger has its own cell. Paralleling them cooks a cell. One pack has to be named before a case is closed. Base Bottom v1.1 and Base Dual 16340 both tie their cell to bus pin 30, the same node as the Core cell ([hardware](hardware.md), [D-0030](decisions.md#d-0030-core-pack)).
 
 ### P-0022 Speaker and codec
 
@@ -314,7 +314,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not stack Module Audio (M144) on the M5GO Bottom (A014) and treat the I2S pins as free. Do not "leave the lamps off" and call the short fixed.
-- **Why:** A014 ties an infrared LED to GPIO13, SK6812 data to GPIO15, and a MAX4466 output to GPIO34 through 0 Ω. With M144 on side A those are SCLK, DOUT, and DIN ([D-0016](decisions.md#d-0016-core-basic-map), [hardware](hardware.md)). The microphone amplifier drives the wire. The Core cell on this stack was removed. Do not put it back beside the bottom cell ([P-0021](#p-0021-parallel-cells)).
+- **Why:** A014 ties an infrared LED to GPIO13, SK6812 data to GPIO15, and a MAX4466 output to GPIO34 through 0 Ω. With M144 on side A those are SCLK, DOUT, and DIN ([D-0016](decisions.md#d-0016-core-basic-map), [hardware](hardware.md)). The microphone amplifier drives the wire. With A014 fitted, the Soundwear played a continuous noise. The noise stopped after that bottom was removed. The profile still names A014 until a replacement pack is chosen ([D-0030](decisions.md#d-0030-core-pack)). The Core cell on this stack was removed. Do not put it back beside the bottom cell ([P-0021](#p-0021-parallel-cells)).
 
 ### P-0052 Audio Kit GPIO0
 
@@ -501,3 +501,9 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not release ES8388 register 2 while register 3 still reads `0xFC` or register 14 still reads `0x30`.
 - **Why:** After the clocks were up, the write of register 3 as `0x00` returned `ESP_ERR_INVALID_RESPONSE` (`I2C transaction timeout detected`). The following level writes were skipped. The readback was `03=fc 0e=30`, then register 2 was released (`es8388 run 02=55`). `0xFC` is the ADC analog still down. `0x30` is both high-pass filters still on. The first 100 frames logged `pcm peak 1` (`2c:41:a1:21:cf:e5`). The level writes are tried again until register 3 and register 14 read back, and only then is register 2 released.
+
+### P-0083 Replacement pack
+
+- **Status:** Open
+- **Avoid:** Do not replace the M5GO Bottom with M5GO Bottom2, M5GO Bottom3, or the Atomic Battery Base. Do not stack Module Battery or Module13.2 Battery onto another cell. Do not treat a middle-module battery as pin-clear while its schematic is absent.
+- **Why:** Bottom2 is the Core2 board and Bottom3 is the CoreS3 board. Both still carry lamps, and Bottom2 still carries a microphone. The Atomic Battery Base senses the cell on GPIO33, and GPIO33 is the panel reset on this Core. Module Battery and Module13.2 Battery are described as parallel cells, and their schematics are not in this tree. The packs whose sheets leave GPIO13, GPIO15, and GPIO34 untied to a part are recorded in [hardware](hardware.md). The choice is open ([D-0030](decisions.md#d-0030-core-pack)).

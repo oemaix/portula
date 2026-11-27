@@ -35,6 +35,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0027](#d-0027-github-checks) | Decided | GitHub runs the host suite, then builds the image |
 | [D-0028](#d-0028-ide-files) | Decided | `.cursor/` and `.vscode/` stay local |
 | [D-0029](#d-0029-a1s-pin-probe) | Decided | Audio Kit pin probe is a default-off pass of this image |
+| [D-0030](#d-0030-core-pack) | Undecided | Which pack replaces the M5GO Bottom |
 
 ## Decided
 
@@ -155,7 +156,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** On the 2018.03 Core the only cell is the one in the M5GO Bottom. The Core's own cell was removed. The M144 switch has one position and it is set to side A. That connects DIN, DOUT, LRCK, SCLK, and MCLK to GPIO34, GPIO15, GPIO12, GPIO13, and GPIO0.
 - **Source:** Bench reading, 2026-11-24. The PCB mark, the USB-C trial, and the TN panel are recorded in [hardware](hardware.md).
-- **Consequence:** Those five GPIOs are the I2S map for this profile. GPIO13, GPIO15, and GPIO34 are still tied to the bottom board ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). Do not put the Core cell back in beside the bottom cell ([P-0021](pitfalls.md#p-0021-parallel-cells)). The face-button actions are [ui design](ui-design.md#actions). The Audio Kit keys stay [D-0020](#d-0020-button-map).
+- **Consequence:** Those five GPIOs are the I2S map for this profile. GPIO13, GPIO15, and GPIO34 are still tied to the bottom board ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). Do not put the Core cell back in beside the bottom cell ([P-0021](pitfalls.md#p-0021-parallel-cells)). A pack that leaves those pins open is [D-0030](#d-0030-core-pack). This choice still names the GO cell until that closes. The face-button actions are [ui design](ui-design.md#actions). The Audio Kit keys stay [D-0020](#d-0020-button-map).
 
 ### D-0020 Button map
 
@@ -222,7 +223,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0022 Power and enclosure
 
 - **Status:** Undecided
-- **Question:** The measured rail current, the one pack on each stack, the case, and whether any approval is in scope.
+- **Question:** The measured rail current, the one pack on each stack, the case, and whether any approval is in scope. The Core pack is [D-0030](#d-0030-core-pack).
 - **Blocks:** A closed case. It does not block a bench image ([P-0020](pitfalls.md#p-0020-brownout)).
 
 ### D-0023 Remote
@@ -236,3 +237,9 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Undecided
 - **Question:** Whether phase 3 is an AirPlay receiver, a DLNA renderer, or both, and which encodings the first session accepts.
 - **Blocks:** Phase 3. AirPlay 2 is not the assumption ([P-0050](pitfalls.md#p-0050-renderer-before-sender)). A DLNA renderer plays a stream a control point names. The first session stays 16-bit stereo PCM at 44.1 kHz or 48 kHz. FLAC and ALAC are not assumed ([D-0006](#d-0006-pcm)).
+
+### D-0030 Core pack
+
+- **Status:** Undecided
+- **Question:** Which one pack replaces the M5GO Bottom (A014) on the 2018.03 Core. A014 loads GPIO13, GPIO15, and GPIO34. With that bottom fitted, the Soundwear played a continuous noise, and the noise stopped after the bottom was removed. The two sheets read on 2026-11-28 leave those pins untied to a part: Base Bottom v1.1 (SKU C001-C2, 110 mAh on the page) and Base Dual 16340 (SKU A179, two 700 mAh cells on the page). Both cells land on bus pin 30 ([hardware](hardware.md)).
+- **Blocks:** Taking A014 out of the named stack, and deleting the load warning. It does not block the bench image on USB ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom), [P-0083](pitfalls.md#p-0083-replacement-pack), [D-0022](#d-0022-power-and-enclosure)).

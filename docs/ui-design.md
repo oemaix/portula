@@ -127,7 +127,7 @@ Meter bins, the clip flag, the level step, jack presence, and the battery step a
 
 ## Lamps
 
-Module lamps and the Atom Lite RGB stay off. The ten lamps on the M5GO Bottom stay off. Their data pin is the codec data out on this stack ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)).
+Module lamps and the Atom Lite RGB stay off. The ten lamps on the M5GO Bottom stay off. Their data pin is the codec data out on this stack ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). A replacement pack is open ([D-0030](decisions.md#d-0030-core-pack)).
 
 ## Atom Lite
 

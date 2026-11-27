@@ -15,7 +15,7 @@ Status: baseline · 2026-11-25
 | Renderer | The phase 3 role. Portula accepts one stream and plays it on the jack. A DLNA renderer plays a URL a control point names. |
 | Sender | The phase 4 role. Portula sends the line input to one AirPlay or DLNA listener. This is not a library of files. |
 | Board profile | The compile-time choice of Core Basic, A1S, or Atom Lite ([D-0004](decisions.md#d-0004-one-image)). |
-| Core Basic stack | M5 Core Basic PCB 2018.03, plus Module Audio (M144) and the M5GO Bottom (A014). The panel is the TN panel from before 2019.7. |
+| Core Basic stack | M5 Core Basic PCB 2018.03, plus Module Audio (M144) and the M5GO Bottom (A014). The panel is the TN panel from before 2019.7. Replacing that bottom is open ([D-0030](decisions.md#d-0030-core-pack)). |
 | A1S kit | Ai-Thinker ESP32-Audio-Kit V2.2. The module is an ESP32-A1S with an ES8388. The screen is the Waveshare 2.4inch LCD Module, an ILI9341 ([D-0026](decisions.md#d-0026-audio-kit-screen)). |
 | Atom Lite stack | M5 Atom Lite, a codec board, and the M5 Atomic Battery Base. Not the first hardware. |
 | Action | Previous, Next, Activate, or Back. Buttons and the screen emit these ([D-0007](decisions.md#d-0007-ui)). |

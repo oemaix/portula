@@ -92,6 +92,18 @@ The bottom board wires three loads onto the audio bus:
 
 With side A fitted, those three loads are SCLK, DOUT, and DIN. The microphone amplifier drives GPIO34. Leaving the lamps and the infrared off does not lift the nets ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). LRCK on GPIO12 and MCLK on GPIO0 have no load from this bottom board. GPIO0 is still the boot strap. Port B is GPIO26 and GPIO36. Port C is GPIO16 and GPIO17. Grove red is 5 V.
 
+With A014 fitted, the Soundwear played a continuous noise. The noise stopped after that bottom was removed. The bench is considering a different pack. The profile still names A014 until that choice closes ([D-0030](decisions.md#d-0030-core-pack)). USB powers this Core with the bottom off.
+
+### Replacement pack, not chosen
+
+Two sheets were read on 2026-11-28. Neither board is fitted. Both put their cell on bus pin 30, the Core's battery pin, and neither sheet has its own charger. The Core's IP5306 remains the charger. The Core cell stays out while either board is fitted ([P-0021](pitfalls.md#p-0021-parallel-cells)).
+
+`Sch_BOTTOM_v1.1.pdf`, Base Bottom v1.1, SKU C001-C2. The product page rates the cell at 110 mAh. The cell connector is J2, through the switch, onto pin 30. GPIO0, GPIO12, GPIO13, GPIO15, and GPIO34 are broken out to the side headers. The sheet does not connect those nets to a part.
+
+`SCH_Base_Dual_16340_v0.2.pdf`, Base Dual 16340, SKU A179, drawn 2025-11-17. Two 16340 cells sit in parallel on that same pin 30. The product page rates each cell at 700 mAh. A DW01A protects them. An INA226AIDGSR on GPIO21 and GPIO22 is marked address 0x45. Grove port B is GPIO26 and GPIO36. Grove port C is GPIO16 and GPIO17. GPIO0, GPIO12, GPIO13, GPIO15, and GPIO34 are not tied to a part on this sheet. The page lists 33.41 mA with the switch on and no host. That figure is not a measured runtime ([P-0020](pitfalls.md#p-0020-brownout)).
+
+Module13.2 Battery (SKU M120, 1500 mAh on the product page) and Module Battery (750 mAh on its page) are middle modules. Their schematics are not in this tree. The M120 page's own discharge test removed the M5GO cell. M5GO Bottom2 and Bottom3 belong to the Core2 and the CoreS3. The Atomic Battery Base senses on GPIO33, which is the panel reset on this Core ([P-0083](pitfalls.md#p-0083-replacement-pack)).
+
 ### Still open on this stack
 
 The face buttons are A previous, B activate, a long press on B is Back, and C is Next ([ui design](ui-design.md#actions)). Scan I2C on the assembled stack before a driver trusts 0x75, 0x10, or 0x33 ([P-0013](pitfalls.md#p-0013-i2c)).
@@ -276,6 +288,8 @@ Stored under `docs/3rd-party/`. Not in git.
 | `m5stack/M144_Module_Audio_schematic_v10.pdf` | Module Audio schematic |
 | `m5stack/M144_I2C_protocol.pdf` | STM32 register sheet, 2026-08-11 |
 | `m5stack/A014_M5GO_Bottom_schematic.pdf` | M5GO Bottom schematic |
+| `m5stack/Sch_BOTTOM_v1.1.pdf` | Base Bottom v1.1 schematic, SKU C001-C2. Read 2026-11-28, not fitted |
+| `m5stack/SCH_Base_Dual_16340_v0.2.pdf` | Base Dual 16340 schematic, SKU A179, 2025-11-17. Read 2026-11-28, not fitted |
 | `m5stack/ILI9342C.pdf` | Panel controller named for the later Basic |
 | `m5stack/IP5306_REG_V1.4.pdf` | IP5306 register note |
 | `waveshare/2.4inch_LCD_Module_Sch.pdf` | Waveshare 2.4inch LCD Module schematic |
@@ -285,6 +299,8 @@ The pages those files came from:
 
 - [Basic, SKU K001](https://docs.m5stack.com/en/core/Basic)
 - [M5GO Bottom, SKU A014](https://docs.m5stack.com/en/base/Base_M5GO_Bottom)
+- [Base Bottom v1.1, SKU C001-C2](https://docs.m5stack.com/en/base/Base_Bottom_v1.1)
+- [Base Dual 16340, SKU A179](https://docs.m5stack.com/en/base/Base_Dual_16340)
 - [Module Audio, SKU M144](https://docs.m5stack.com/en/module/Module_Audio)
 - [Atom Lite, SKU C008](https://docs.m5stack.com/en/core/Atom-Lite)
 - [Atomic Battery Base, SKU A151](https://docs.m5stack.com/en/atom/Atomic_Battery_Base)

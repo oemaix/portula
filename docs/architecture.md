@@ -17,7 +17,7 @@ Starting one mode stops the others. A second module is not added to keep Wi-Fi a
 
 | Order | Target | What it must provide | When |
 | --- | --- | --- | --- |
-| First | Core Basic PCB 2018.03 + Module Audio (M144) + M5GO Bottom (A014) | 320×240 TN panel, three buttons, an ES8388, a battery. The bottom board shares I2S pins with the module | Phase 1 and phase 2 |
+| First | Core Basic PCB 2018.03 + Module Audio (M144) + M5GO Bottom (A014) | 320×240 TN panel, three buttons, an ES8388, a battery. The bottom board shares I2S pins with the module. A replacement pack is open ([D-0030](decisions.md#d-0030-core-pack)) | Phase 1 and phase 2 |
 | First | ESP32-Audio-Kit V2.2 + Waveshare 2.4inch LCD Module | ESP32-A1S with an ES8388, six keys, jacks, and a 240×320 ILI9341 on 4-wire SPI. The kit PCB has no panel of its own | End of phase 2 |
 | Later | Atom Lite + codec board + Atomic Battery Base | One button, one RGB LED, no screen. The codec board has to include a DAC before phase 2 | After that board exists |
 
