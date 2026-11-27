@@ -18,8 +18,9 @@
  * Bench pass for the ESP32-Audio-Kit V2.2 module labels (D-0029).
  * The V2.2 schematic is the kit pin map. Figure 7 labels the bit clock
  * and the I2C pair twice. This pass scans both, lets the codec drive
- * the bit clock while the ESP32 drives only MCLK on GPIO0, then clocks
- * GPIO27 and GPIO5. A log from here does not close D-0017.
+ * the bit clock while the ESP32 drives only MCLK on GPIO0, then counts
+ * edges on GPIO35 while BCLK is GPIO27 and LRCK is GPIO25. It does not
+ * clock GPIO5. A log from here does not close D-0017.
  */
 
 #include "portula_a1s_pin_probe.h"
@@ -187,6 +188,9 @@ typedef struct {
     int changed;
     int16_t lo;
     int16_t hi;
+    int edges35;
+    int edges27;
+    int edges25;
 } clock_stat_t;
 
 static esp_err_t reg_write(i2c_master_dev_handle_t codec, uint8_t reg, uint8_t val)
@@ -236,41 +240,24 @@ static void release_clock_pins(gpio_num_t bclk)
     }
 }
 
-static bool clock_moving(const clock_stat_t *stat)
-{
-    return portula_a1s_capture_moving(stat->opened, stat->timeouts, stat->samples, stat->changed, stat->lo,
-                                      stat->hi);
-}
+static int count_edges(gpio_num_t pin);
 
-static clock_stat_t trial_bclk(i2c_master_dev_handle_t codec, gpio_num_t bclk, const char *name)
+static i2s_chan_handle_t open_asdout_clocks(void)
 {
-    clock_stat_t stat = {
-        .opened = false,
-        .timeouts = 0,
-        .samples = 0,
-        .changed = 0,
-        .lo = 0,
-        .hi = 0,
-    };
     i2s_chan_handle_t rx = NULL;
     i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     chan.dma_desc_num = 6;
     chan.dma_frame_num = 128;
-    ESP_LOGI(TAG, "bclk trial %s GPIO%d. MCLK GPIO0, LRCK GPIO25, DIN GPIO35. DSDIN is not driven", name,
-             (int)bclk);
-    if (bclk == GPIO_NUM_5) {
-        ESP_LOGI(TAG, "leave KEY6 up during this trial");
-    }
     if (i2s_new_channel(&chan, NULL, &rx) != ESP_OK) {
-        ESP_LOGE(TAG, "bclk %s i2s channel failed", name);
-        return stat;
+        ESP_LOGE(TAG, "asdout i2s channel failed");
+        return NULL;
     }
     i2s_std_config_t std = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(44100),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
             .mclk = GPIO_NUM_0,
-            .bclk = bclk,
+            .bclk = GPIO_NUM_27,
             .ws = GPIO_NUM_25,
             .dout = I2S_GPIO_UNUSED,
             .din = GPIO_NUM_35,
@@ -283,18 +270,74 @@ static clock_stat_t trial_bclk(i2c_master_dev_handle_t codec, gpio_num_t bclk, c
     };
     std.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
     if (i2s_channel_init_std_mode(rx, &std) != ESP_OK || i2s_channel_enable(rx) != ESP_OK) {
-        ESP_LOGE(TAG, "bclk %s i2s enable failed", name);
+        ESP_LOGE(TAG, "asdout i2s enable failed");
         i2s_del_channel(rx);
-        release_clock_pins(bclk);
+        release_clock_pins(GPIO_NUM_27);
+        return NULL;
+    }
+    return rx;
+}
+
+static void close_asdout_clocks(i2s_chan_handle_t rx)
+{
+    if (rx == NULL) {
+        return;
+    }
+    i2s_channel_disable(rx);
+    i2s_del_channel(rx);
+    release_clock_pins(GPIO_NUM_27);
+}
+
+/* Reg 16 and 17 default to 0xC0, which is -96 dB. Reg 15 bit 5 ramps that
+ * change by 0.5 dB per 4 LRCK, so a written 0x00 stays silent until LRCK
+ * has run. Reg 14 defaults to both high-pass filters on, and a quiet input
+ * is then an all-zero code. An all-zero code holds ASDOUT low. */
+static void prepare_asdout_level(i2c_master_dev_handle_t codec)
+{
+    if (reg_write(codec, 0x0F, 0x00) != ESP_OK) {
+        ESP_LOGE(TAG, "asdout ramp write failed");
+    }
+    read_back(codec, 0x0F, 0x00);
+    if (reg_write(codec, 0x0E, 0x00) != ESP_OK) {
+        ESP_LOGE(TAG, "asdout high-pass write failed");
+    }
+    read_back(codec, 0x0E, 0x00);
+    if (reg_write(codec, 0x10, 0x00) != ESP_OK || reg_write(codec, 0x11, 0x00) != ESP_OK) {
+        ESP_LOGE(TAG, "asdout volume write failed");
+    }
+    read_back(codec, 0x10, 0x00);
+    read_back(codec, 0x11, 0x00);
+    ESP_LOGI(TAG, "soft ramp off, high-pass off, ADC volume 0 dB");
+}
+
+static clock_stat_t capture_asdout(i2c_master_dev_handle_t codec, i2s_chan_handle_t rx, const char *name)
+{
+    clock_stat_t stat = {
+        .opened = rx != NULL,
+        .timeouts = 0,
+        .samples = 0,
+        .changed = 0,
+        .lo = 0,
+        .hi = 0,
+        .edges35 = 0,
+        .edges27 = 0,
+        .edges25 = 0,
+    };
+    ESP_LOGI(TAG, "asdout %s. BCLK GPIO27, LRCK GPIO25, DIN GPIO35. GPIO5 is not clocked", name);
+    if (rx == NULL) {
         return stat;
     }
-    stat.opened = true;
-    vTaskDelay(pdMS_TO_TICKS(10));
     if (reg_write(codec, 0x03, portula_es8388_adc_power()) != ESP_OK) {
-        ESP_LOGE(TAG, "bclk %s adc power failed", name);
+        ESP_LOGE(TAG, "asdout %s adc power failed", name);
     }
     read_back(codec, 0x03, portula_es8388_adc_power());
-    vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(50));
+    stat.edges35 = count_edges(GPIO_NUM_35);
+    stat.edges27 = count_edges(GPIO_NUM_27);
+    stat.edges25 = count_edges(GPIO_NUM_25);
+    ESP_LOGI(TAG, "asdout %s GPIO35 edges %d level %d", name, stat.edges35, gpio_get_level(GPIO_NUM_35));
+    ESP_LOGI(TAG, "asdout %s GPIO27 edges %d level %d", name, stat.edges27, gpio_get_level(GPIO_NUM_27));
+    ESP_LOGI(TAG, "asdout %s GPIO25 edges %d level %d", name, stat.edges25, gpio_get_level(GPIO_NUM_25));
     bool have_first = false;
     int16_t first = 0;
     for (int n = 0; n < CLOCK_READS; n++) {
@@ -325,18 +368,9 @@ static clock_stat_t trial_bclk(i2c_master_dev_handle_t codec, gpio_num_t bclk, c
         }
         stat.samples += count;
     }
-    i2s_channel_disable(rx);
-    i2s_del_channel(rx);
-    release_clock_pins(bclk);
-    ESP_LOGI(TAG, "bclk %s samples %d changed %d timeouts %d lo %d hi %d", name, stat.samples, stat.changed,
+    ESP_LOGI(TAG, "asdout %s samples %d changed %d timeouts %d lo %d hi %d", name, stat.samples, stat.changed,
              stat.timeouts, (int)stat.lo, (int)stat.hi);
     return stat;
-}
-
-static bool pair_zero(const clock_stat_t *gpio27, const clock_stat_t *gpio5)
-{
-    return portula_a1s_capture_exact_zero(gpio27->samples, gpio27->changed, gpio27->lo, gpio27->hi) &&
-           portula_a1s_capture_exact_zero(gpio5->samples, gpio5->changed, gpio5->lo, gpio5->hi);
 }
 
 static int count_edges(gpio_num_t pin)
@@ -359,7 +393,11 @@ static void listen_master(i2c_master_dev_handle_t codec)
     int edges27 = 0;
     int edges5 = 0;
     int edges25 = 0;
+    int word27 = 0;
+    int word25 = 0;
     bool counted = false;
+    bool adc_up = false;
+    bool dac_up = false;
 
     /* Register 8 bit 7 is MSC. 1 is master. 0x80 is the Rev 5.0 default. */
     if (reg_write(codec, 0x08, 0x80) != ESP_OK) {
@@ -407,12 +445,37 @@ static void listen_master(i2c_master_dev_handle_t codec)
                 gpio_reset_pin(watch[i]);
                 gpio_config(&io);
             }
+            /* Reg 3 default 0xFC leaves both ADCs down. Reg 0 is 0x16, so LRCM is 0
+             * and Rev 5.0 disables ALRCK until an ADC is up. The pin is one LRCK. */
+            adc_up = reg_write(codec, 0x03, portula_es8388_adc_power()) == ESP_OK;
+            read_back(codec, 0x03, portula_es8388_adc_power());
+            if (!adc_up) {
+                ESP_LOGE(TAG, "master listen adc power failed");
+            } else {
+                ESP_LOGI(TAG, "ADC up, DAC still down. LRCM is 0");
+            }
             edges27 = count_edges(GPIO_NUM_27);
             edges5 = count_edges(GPIO_NUM_5);
             edges25 = count_edges(GPIO_NUM_25);
+            word27 = edges27;
+            word25 = edges25;
             ESP_LOGI(TAG, "master GPIO27 edges %d level %d", edges27, gpio_get_level(GPIO_NUM_27));
             ESP_LOGI(TAG, "master GPIO5 edges %d level %d", edges5, gpio_get_level(GPIO_NUM_5));
             ESP_LOGI(TAG, "master GPIO25 edges %d level %d", edges25, gpio_get_level(GPIO_NUM_25));
+            if (adc_up && portula_a1s_clock_running(edges27) && !portula_a1s_clock_running(edges25)) {
+                /* Reg 4 value 0x00 powers both DACs and leaves LOUT and ROUT off. */
+                dac_up = reg_write(codec, 0x04, 0x00) == ESP_OK;
+                read_back(codec, 0x04, 0x00);
+                if (!dac_up) {
+                    ESP_LOGE(TAG, "master listen dac power failed");
+                } else {
+                    ESP_LOGI(TAG, "DAC up, outputs left off");
+                }
+                word27 = count_edges(GPIO_NUM_27);
+                word25 = count_edges(GPIO_NUM_25);
+                ESP_LOGI(TAG, "master DAC GPIO27 edges %d level %d", word27, gpio_get_level(GPIO_NUM_27));
+                ESP_LOGI(TAG, "master DAC GPIO25 edges %d level %d", word25, gpio_get_level(GPIO_NUM_25));
+            }
             i2s_channel_disable(rx);
             i2s_del_channel(rx);
             gpio_reset_pin(GPIO_NUM_0);
@@ -423,23 +486,42 @@ static void listen_master(i2c_master_dev_handle_t codec)
         ESP_LOGE(TAG, "restore slave register 0x08 failed");
     }
     read_back(codec, 0x08, 0x00);
+    if (dac_up) {
+        if (reg_write(codec, 0x04, 0xC0) != ESP_OK) {
+            ESP_LOGE(TAG, "restore dac register 0x04 failed");
+        }
+        read_back(codec, 0x04, 0xC0);
+    }
     if (!counted) {
         return;
     }
     switch (portula_a1s_master_result(edges27, edges5, edges25)) {
     case PORTULA_A1S_MASTER_GPIO27:
         ESP_LOGI(TAG, "master result: GPIO27 is toggling. GPIO5 is not.");
-        return;
+        break;
     case PORTULA_A1S_MASTER_GPIO5:
         ESP_LOGI(TAG, "master result: GPIO5 is toggling. GPIO27 is not.");
-        return;
+        break;
     case PORTULA_A1S_MASTER_STILL:
         ESP_LOGI(TAG, "master result: inconclusive. GPIO27, GPIO5, and GPIO25 stayed still.");
-        return;
+        break;
     case PORTULA_A1S_MASTER_UNSPLIT:
         ESP_LOGI(TAG, "master result: inconclusive. Neither candidate is selected.");
+        break;
+    }
+    if (!adc_up) {
+        ESP_LOGI(TAG, "word result: inconclusive. ADC power failed.");
         return;
     }
+    if (portula_a1s_clock_running(word25) && portula_a1s_clock_running(word27)) {
+        ESP_LOGI(TAG, "word result: GPIO25 is toggling.");
+        return;
+    }
+    if (portula_a1s_clock_running(word27)) {
+        ESP_LOGI(TAG, "word result: GPIO25 stayed still while GPIO27 toggled.");
+        return;
+    }
+    ESP_LOGI(TAG, "word result: inconclusive. GPIO27 was still.");
 }
 
 static void select_input(i2c_master_dev_handle_t codec, uint8_t val, const char *name)
@@ -452,24 +534,19 @@ static void select_input(i2c_master_dev_handle_t codec, uint8_t val, const char 
     ESP_LOGI(TAG, "input %s", name);
 }
 
-static void report_bclk(const clock_stat_t *in1_27, const clock_stat_t *in1_5, const clock_stat_t *in2_27,
-                        const clock_stat_t *in2_5)
+static void report_asdout(const clock_stat_t *in1, const clock_stat_t *in2)
 {
-    bool move27 = clock_moving(in1_27) || clock_moving(in2_27);
-    bool move5 = clock_moving(in1_5) || clock_moving(in2_5);
-    if (move27 && !move5) {
-        ESP_LOGI(TAG, "bclk result: GPIO27 is moving. GPIO5 is not. GPIO27 was released.");
+    portula_a1s_asdout_t first = portula_a1s_asdout_result(in1->edges35, in1->edges27, in1->edges25);
+    portula_a1s_asdout_t second = portula_a1s_asdout_result(in2->edges35, in2->edges27, in2->edges25);
+    if (first == PORTULA_A1S_ASDOUT_TOGGLE || second == PORTULA_A1S_ASDOUT_TOGGLE) {
+        ESP_LOGI(TAG, "asdout result: GPIO35 is toggling.");
         return;
     }
-    if (move5 && !move27) {
-        ESP_LOGI(TAG, "bclk result: GPIO5 is moving. GPIO27 is not. GPIO5 was released.");
+    if (first == PORTULA_A1S_ASDOUT_STILL || second == PORTULA_A1S_ASDOUT_STILL) {
+        ESP_LOGI(TAG, "asdout result: GPIO35 stayed still while GPIO27 and GPIO25 ran.");
         return;
     }
-    if (pair_zero(in1_27, in1_5) && pair_zero(in2_27, in2_5)) {
-        ESP_LOGI(TAG, "bclk result: inconclusive. Both inputs and both candidates are exact zero.");
-        return;
-    }
-    ESP_LOGI(TAG, "bclk result: inconclusive. Neither candidate is selected.");
+    ESP_LOGI(TAG, "asdout result: inconclusive. The clocks were still.");
 }
 
 static void clock_candidates(void)
@@ -484,12 +561,10 @@ static void clock_candidates(void)
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = false,
     };
-    clock_stat_t in1_27 = {0};
-    clock_stat_t in1_5 = {0};
-    clock_stat_t in2_27 = {0};
-    clock_stat_t in2_5 = {0};
+    clock_stat_t in1 = {0};
+    clock_stat_t in2 = {0};
 
-    ESP_LOGI(TAG, "bclk test uses the second label, SDA 33 SCL 32 address 0x10");
+    ESP_LOGI(TAG, "asdout test uses BCLK GPIO27, LRCK GPIO25, DIN GPIO35. GPIO5 is not clocked");
     if (i2c_new_master_bus(&bus_cfg, &bus) != ESP_OK || i2c_master_probe(bus, CODEC_ADDR, 50) != ESP_OK) {
         ESP_LOGE(TAG, "bclk test aborted. 0x10 did not ack on SDA 33 SCL 32");
         if (bus != NULL) {
@@ -514,20 +589,22 @@ static void clock_candidates(void)
     }
     read_back(codec, 0x09, portula_pga_reg(PORTULA_GAIN_MAX));
     read_back(codec, 0x0C, 0x0C);
+    read_back(codec, 0x0B, 0x00);
+    read_back(codec, 0x0F, portula_adc_ctrl(false));
     listen_master(codec);
-    ESP_LOGI(TAG, "play a tone into J1 and leave it running. Trials start in 8 s");
+    ESP_LOGI(TAG, "ASDOUT edges start in 8 s. A tone into J1 is optional");
     vTaskDelay(pdMS_TO_TICKS(8000));
+    i2s_chan_handle_t rx = open_asdout_clocks();
+    if (rx != NULL) {
+        prepare_asdout_level(codec);
+    }
     select_input(codec, 0x00, "LINPUT1/RINPUT1");
-    in1_27 = trial_bclk(codec, GPIO_NUM_27, "LINPUT1");
-    vTaskDelay(pdMS_TO_TICKS(20));
-    in1_5 = trial_bclk(codec, GPIO_NUM_5, "LINPUT1");
-    vTaskDelay(pdMS_TO_TICKS(20));
+    in1 = capture_asdout(codec, rx, "LINPUT1");
     /* Register 10 bits 7:6 and 5:4. 01 is LINPUT2 and RINPUT2. Rev 5.0. */
     select_input(codec, 0x50, "LINPUT2/RINPUT2");
-    in2_27 = trial_bclk(codec, GPIO_NUM_27, "LINPUT2");
-    vTaskDelay(pdMS_TO_TICKS(20));
-    in2_5 = trial_bclk(codec, GPIO_NUM_5, "LINPUT2");
-    report_bclk(&in1_27, &in1_5, &in2_27, &in2_5);
+    in2 = capture_asdout(codec, rx, "LINPUT2");
+    close_asdout_clocks(rx);
+    report_asdout(&in1, &in2);
     i2c_master_bus_rm_device(codec);
     i2c_del_master_bus(bus);
     quiet_candidates();

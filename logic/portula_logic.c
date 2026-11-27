@@ -733,6 +733,22 @@ uint8_t portula_es8388_adc_power(void)
     return 0x00;
 }
 
+bool portula_a1s_clock_running(int edges)
+{
+    return edges >= PORTULA_A1S_EDGE_MIN;
+}
+
+portula_a1s_asdout_t portula_a1s_asdout_result(int edges35, int edges27, int edges25)
+{
+    if (portula_a1s_clock_running(edges35)) {
+        return PORTULA_A1S_ASDOUT_TOGGLE;
+    }
+    if (portula_a1s_clock_running(edges27) && portula_a1s_clock_running(edges25)) {
+        return PORTULA_A1S_ASDOUT_STILL;
+    }
+    return PORTULA_A1S_ASDOUT_NO_CLOCK;
+}
+
 portula_a1s_master_t portula_a1s_master_result(int edges27, int edges5, int edges25)
 {
     if (edges27 >= PORTULA_A1S_EDGE_MIN && edges5 < PORTULA_A1S_EDGE_MIN) {

@@ -98,7 +98,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not open the Audio Kit codec or panel profile before the end of phase 2. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, and the Waveshare cable for this kit are recorded. The profile stays unassigned until the word-clock reading, the ASDOUT reading, the panel driver accepting CS held at ground, and a run of line-to-Bluetooth and Bluetooth-to-the-jack are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)).
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, the word clock, and the Waveshare cable for this kit are recorded. The profile stays unassigned until a data pin goes high, the panel driver accepts CS held at ground, and a run of line-to-Bluetooth and Bluetooth-to-the-jack are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)).
 
 ### P-0016 One navigation model
 
@@ -381,3 +381,21 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not put the Audio Kit pin probe in its own ESP-IDF project, `examples/` tree, or `firmware/` tree. Do not enable it from `sdkconfig.defaults` or from `test/run`. Do not copy either Figure 7 label into the Audio Kit profile because the probe logged it. Do not flash the probe at a Core Basic that is still on the UART.
 - **Why:** The probe is one default-off pass of this image ([D-0029](decisions.md#d-0029-a1s-pin-probe), [P-0044](#p-0044-one-image)). Its build directory is `build/a1s-pin-probe/`, so the product `sdkconfig` stays the product. The 8 MB header belongs to that directory. A `result:` line or a `bclk result:` line is a reading. [D-0017](decisions.md#d-0017-a1s-kit) closes when that reading is written into [hardware](hardware.md) and the profile is assigned in the same change. The Waveshare wires stay off the kit for this pass.
+
+### P-0063 Audio Kit word clock
+
+- **Status:** Open
+- **Avoid:** Do not treat a still GPIO25 as a missing word clock while both ES8388 ADCs are powered down.
+- **Why:** Rev 5.0 register 0 bit LRCM, at its default 0, disables ALRCK while both ADCs are down and disables DLRCK while both DACs are down. The package has one LRCK pin. The 2026-11-27 listen wrote register 8 as `0x80` and counted edges while register 3 was still `0xFC`. GPIO27 toggled and GPIO25 stayed at 1. A later pass cleared register 3 first, and GPIO25 then changed 682 times ([hardware](hardware.md)). The bit clock on this kit stays GPIO27. The word clock is GPIO25.
+
+### P-0064 ASDOUT samples
+
+- **Status:** Open
+- **Avoid:** Do not treat exact-zero DMA samples as an ASDOUT reading, and do not clock GPIO5 to obtain them.
+- **Why:** A zero sample is a low bit. GPIO35 is input-only and idles low, so a silent or undriven pin fills the buffer with zeros. The 2026-11-27 trials did that on GPIO27 and on GPIO5 and printed `bclk result:` ([hardware](hardware.md)). The bit clock is already GPIO27. The reading is an edge count on GPIO35 while GPIO27 and GPIO25 are running.
+
+### P-0065 ASDOUT level
+
+- **Status:** Open
+- **Avoid:** Do not treat a still GPIO35 as a missing ASDOUT pin while the ADC digital volume is at −96 dB or both high-pass filters are on.
+- **Why:** Registers 16 and 17 default to `0xC0`, −96 dB. Register 15 bit 5 ramps a new value by 0.5 dB per 4 LRCK, so the written `0x00` does not apply until LRCK has run. Register 14 defaults to both high-pass filters on, and a quiet input is then an all-zero code. An all-zero code holds ASDOUT low. The LINPUT1 count of 0 edges on GPIO35 was taken in that state ([hardware](hardware.md)). TRI was clear in the `0x02` readback, and ADCMute was clear in the `0x20` readback.

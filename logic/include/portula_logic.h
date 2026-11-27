@@ -294,6 +294,15 @@ typedef enum {
 } portula_a1s_master_t;
 
 portula_a1s_master_t portula_a1s_master_result(int edges27, int edges5, int edges25);
+bool portula_a1s_clock_running(int edges);
+
+typedef enum {
+    PORTULA_A1S_ASDOUT_TOGGLE = 0,
+    PORTULA_A1S_ASDOUT_STILL,
+    PORTULA_A1S_ASDOUT_NO_CLOCK,
+} portula_a1s_asdout_t;
+
+portula_a1s_asdout_t portula_a1s_asdout_result(int edges35, int edges27, int edges25);
 bool portula_a1s_capture_moving(bool opened, int timeouts, int samples, int changed, int lo, int hi);
 bool portula_a1s_capture_exact_zero(int samples, int changed, int lo, int hi);
 

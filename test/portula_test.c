@@ -751,6 +751,12 @@ static void test_a1s_clock_pick(void)
           PORTULA_A1S_MASTER_STILL);
     CHECK(portula_a1s_master_result(PORTULA_A1S_EDGE_MIN, PORTULA_A1S_EDGE_MIN, 0) == PORTULA_A1S_MASTER_UNSPLIT);
     CHECK(portula_a1s_master_result(0, 0, PORTULA_A1S_EDGE_MIN) == PORTULA_A1S_MASTER_UNSPLIT);
+    CHECK(portula_a1s_clock_running(PORTULA_A1S_EDGE_MIN));
+    CHECK(!portula_a1s_clock_running(PORTULA_A1S_EDGE_MIN - 1));
+    CHECK(portula_a1s_asdout_result(PORTULA_A1S_EDGE_MIN, PORTULA_A1S_EDGE_MIN, PORTULA_A1S_EDGE_MIN) ==
+          PORTULA_A1S_ASDOUT_TOGGLE);
+    CHECK(portula_a1s_asdout_result(0, PORTULA_A1S_EDGE_MIN, PORTULA_A1S_EDGE_MIN) == PORTULA_A1S_ASDOUT_STILL);
+    CHECK(portula_a1s_asdout_result(0, 0, PORTULA_A1S_EDGE_MIN) == PORTULA_A1S_ASDOUT_NO_CLOCK);
 
     CHECK(portula_a1s_capture_moving(true, 0, 768, PORTULA_A1S_CHANGE_MIN, 0, PORTULA_A1S_SPAN_MIN + 1));
     CHECK(!portula_a1s_capture_moving(true, 0, 768, PORTULA_A1S_CHANGE_MIN - 1, 0, 100));

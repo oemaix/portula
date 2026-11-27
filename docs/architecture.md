@@ -25,7 +25,7 @@ Details and the unchecked items are [hardware](hardware.md).
 
 ## Clocks
 
-One side drives the I2S bit clock and word clock. The codec is the master where the ESP32 cannot produce the master clock the codec requires. That is the Atom Lite case: GPIO0, GPIO1, and GPIO3 are not on its header. On the 2018.03 Core, M144 side A puts MCLK on GPIO0, the bit clock on GPIO13, and the word clock on GPIO12 ([D-0016](decisions.md#d-0016-core-basic-map)). On the Audio Kit both readings of Figure 7 put MCLK on GPIO0 and the word clock on GPIO25. The 2026-11-27 master listen on this kit showed the bit clock on GPIO27. GPIO25 stayed at 1 in that listen, so the word clock is still open ([hardware](hardware.md), [P-0012](pitfalls.md#p-0012-one-clock-master)).
+One side drives the I2S bit clock and word clock. The codec is the master where the ESP32 cannot produce the master clock the codec requires. That is the Atom Lite case: GPIO0, GPIO1, and GPIO3 are not on its header. On the 2018.03 Core, M144 side A puts MCLK on GPIO0, the bit clock on GPIO13, and the word clock on GPIO12 ([D-0016](decisions.md#d-0016-core-basic-map)). On the Audio Kit both readings of Figure 7 put MCLK on GPIO0 and the word clock on GPIO25. The 2026-11-27 passes on this kit showed the bit clock on GPIO27 and, once the ADC was powered, the word clock on GPIO25 ([hardware](hardware.md), [P-0012](pitfalls.md#p-0012-one-clock-master)).
 
 The sample format is 16-bit stereo at 44.1 kHz or 48 kHz. This chip does not resample ([D-0006](decisions.md#d-0006-pcm)).
 
