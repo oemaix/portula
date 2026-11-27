@@ -14,7 +14,7 @@ A2DP sink to the 3.5 mm output on the Core Basic, as its own mode. This phase ne
 
 This phase records the memory test and the AAC assessment ([P-0004](pitfalls.md#p-0004-sbc-first), [D-0006](decisions.md#d-0006-pcm)). After the Bluetooth stack is up, on that board, write down the free heap, the minimum free heap, and the largest free block. SBC has to have passed on that board first. The Audio Kit datasheet's 64 Mbit of PSRAM is not this record. AAC is assessed against those three numbers. A linked AAC encoder is not a passed session. AAC stays a second endpoint beside SBC and is not registered before the record is in the spec ([P-0006](pitfalls.md#p-0006-external-codec)).
 
-The last step is on the ESP32-Audio-Kit V2.2. The screen is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). A test on that module picks one Figure 7 label for the bit clock and for I2C, and assigns the panel's pins. The same step runs line-to-Bluetooth and Bluetooth-to-the-jack on the kit ([D-0017](decisions.md#d-0017-a1s-kit)).
+The last step is on the ESP32-Audio-Kit V2.2. The screen is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). I2C and the bit clock are recorded, and the cable is in [hardware](hardware.md). What remains is the word clock, ASDOUT, the panel driver accepting CS held at ground, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on the kit ([D-0017](decisions.md#d-0017-a1s-kit)).
 
 ## Phase 3
 

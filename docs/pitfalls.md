@@ -98,7 +98,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not open the Audio Kit codec or panel profile before the end of phase 2. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. The kit's codec labels and the Waveshare pin assignment stay open until the last step of phase 2, which runs line-to-Bluetooth and Bluetooth-to-the-jack on that board ([D-0003](decisions.md#d-0003-boards), [D-0026](decisions.md#d-0026-audio-kit-screen)).
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, and the Waveshare cable for this kit are recorded. The profile stays unassigned until the word-clock reading, the ASDOUT reading, the panel driver accepting CS held at ground, and a run of line-to-Bluetooth and Bluetooth-to-the-jack are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)).
 
 ### P-0016 One navigation model
 
@@ -272,7 +272,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not add a second application, an example image, a `firmware/` tree, or another `main/` beside the repository root.
-- **Why:** This repository is the image ([D-0004](decisions.md#d-0004-one-image)). Another `main` becomes a second product.
+- **Why:** This repository is the image ([D-0004](decisions.md#d-0004-one-image)). Another `main` becomes a second product. The Audio Kit pin probe is a default-off Kconfig of this image ([D-0029](decisions.md#d-0029-a1s-pin-probe)).
 
 ### P-0045 Build is not a listening test
 
@@ -337,8 +337,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0055 Audio Kit codec pins
 
 - **Status:** Open
-- **Avoid:** Do not put either Figure 7 label into the Audio Kit profile before a test. Do not treat KEY4, KEY5, and KEY6 as free keys, and do not treat them as the codec bus, until that test.
-- **Why:** One label wires GPIO23 to SCL, GPIO18 to SDA, and GPIO5 to the bit clock. Those are KEY4, KEY5, and KEY6. The other label uses GPIO32, GPIO33, and GPIO27, which are not those keys ([hardware](hardware.md)). A press on the wrong guess loads the codec, or the link never starts.
+- **Avoid:** Do not put the Audio Kit codec pins into the profile before [D-0017](decisions.md#d-0017-a1s-kit) closes. Do not clock GPIO5 as the bit clock on this kit.
+- **Why:** One label wires GPIO23 to SCL, GPIO18 to SDA, and GPIO5 to the bit clock. Those are KEY4, KEY5, and KEY6. The other label uses GPIO32, GPIO33, and GPIO27. On 2026-11-27 this kit answered `0x10` on GPIO33 and GPIO32. With the codec as serial master and the ESP32 driving only MCLK, GPIO27 changed 30654 times and GPIO5 stayed at 1. GPIO25 stayed at 1 in that listen ([hardware](hardware.md)). A press on the wrong guess loads the codec, or the link never starts.
 
 ### P-0056 Second framework
 
@@ -375,3 +375,9 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not clear the body and draw it again for a focus move or before the next screen. Do not clear diagnostics on every pass. Do not leave this panel's SPI write clock at 20 MHz.
 - **Why:** On the Core2 a per-pixel walk took seconds, so the paint was something you could watch ([P-0018](#p-0018-panel-paint)). Area fills removed that walk. A focus move still cleared the 320×176 body and redrew every card, and the write clock was 20 MHz, so the same procedure was visible on the Core Basic. Home then redrew only the two edges. Menu, devices, settings, and diagnostics still cleared that body first, and diagnostics repeated the clear on every pass. A screen change draws the new rows over the old body and clears the uncovered tail. Diagnostics redraws a heap line only when that number changes. The write clock is 40 MHz.
+
+### P-0062 A1S pin probe
+
+- **Status:** Open
+- **Avoid:** Do not put the Audio Kit pin probe in its own ESP-IDF project, `examples/` tree, or `firmware/` tree. Do not enable it from `sdkconfig.defaults` or from `test/run`. Do not copy either Figure 7 label into the Audio Kit profile because the probe logged it. Do not flash the probe at a Core Basic that is still on the UART.
+- **Why:** The probe is one default-off pass of this image ([D-0029](decisions.md#d-0029-a1s-pin-probe), [P-0044](#p-0044-one-image)). Its build directory is `build/a1s-pin-probe/`, so the product `sdkconfig` stays the product. The 8 MB header belongs to that directory. A `result:` line or a `bclk result:` line is a reading. [D-0017](decisions.md#d-0017-a1s-kit) closes when that reading is written into [hardware](hardware.md) and the profile is assigned in the same change. The Waveshare wires stay off the kit for this pass.

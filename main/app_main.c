@@ -22,6 +22,10 @@
 #include "portula_logic.h"
 #include "portula_ui.h"
 
+#if defined(CONFIG_PORTULA_A1S_PIN_PROBE)
+#include "portula_a1s_pin_probe.h"
+#endif
+
 static const char *TAG = "portula";
 
 static void log_profile(void)
@@ -52,6 +56,11 @@ static esp_err_t nvs_open_store(void)
 
 void app_main(void)
 {
+#if defined(CONFIG_PORTULA_A1S_PIN_PROBE)
+    /* Bench pass. NVS, the bridge, and the panel stay down (D-0029). */
+    portula_a1s_pin_probe();
+    return;
+#endif
     log_profile();
 
 #if defined(CONFIG_PORTULA_BOARD_CORE_BASIC)

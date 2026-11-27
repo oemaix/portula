@@ -4,7 +4,7 @@ Status: baseline · 2026-11-25
 
 The first boards have a screen and hardware buttons. They do not have a touch panel. The Atom Lite has one button and one RGB LED and no screen. That grammar is not designed here ([D-0003](decisions.md#d-0003-boards), [D-0007](decisions.md#d-0007-ui)).
 
-The Core Basic layout below was set on 2026-11-24. A scratch note is not a second spec ([D-0015](decisions.md#d-0015-gitignore)). Modes stay in the phase order in [D-0009](decisions.md#d-0009-phases). The 2018.03 panel is the TN panel, 320×240 ([P-0054](pitfalls.md#p-0054-core-basic-panel)). The Audio Kit uses the Waveshare 2.4inch LCD Module, 240×320, rotated to this same 320×240 grid ([D-0026](decisions.md#d-0026-audio-kit-screen)). Its GPIO assignment waits for the pin test at the end of phase 2 ([D-0017](decisions.md#d-0017-a1s-kit)).
+The Core Basic layout below was set on 2026-11-24. A scratch note is not a second spec ([D-0015](decisions.md#d-0015-gitignore)). Modes stay in the phase order in [D-0009](decisions.md#d-0009-phases). The 2018.03 panel is the TN panel, 320×240 ([P-0054](pitfalls.md#p-0054-core-basic-panel)). The Audio Kit uses the Waveshare 2.4inch LCD Module, 240×320, rotated to this same 320×240 grid ([D-0026](decisions.md#d-0026-audio-kit-screen)). The cable is in [hardware](hardware.md). The profile symbols wait for [D-0017](decisions.md#d-0017-a1s-kit).
 
 ## Actions
 
@@ -19,7 +19,7 @@ Every input path emits these four. A button does not call the codec, I2S, or the
 
 On the Core Basic face, A is Previous, B is Activate, and C is Next. A is GPIO39, B is GPIO38, and C is GPIO37. Back is a long press on B.
 
-Until the module test, the Audio Kit uses the same three roles: KEY1 is Previous, KEY3 is Activate, and a long press on KEY3 is Back. KEY5 is Next. That map is not final. It changes if the test puts the codec on GPIO18, which is KEY5, or settles GPIO5, which is KEY6 and has no action in this map ([D-0020](decisions.md#d-0020-button-map), [P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)). Do not copy the Core2 wheel, the touch thirds, or the HMI side keys onto these boards ([P-0011](pitfalls.md#p-0011-foreign-pins)).
+The Audio Kit uses the same three roles: KEY1 is Previous, KEY3 is Activate, and a long press on KEY3 is Back. KEY5 is Next ([D-0020](decisions.md#d-0020-button-map)). KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. The kit profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) assigns that profile. Do not copy the Core2 wheel, the touch thirds, or the HMI side keys onto these boards ([P-0011](pitfalls.md#p-0011-foreign-pins)).
 
 A press released before 750 ms is short and runs on release. A press held to 750 ms is long, runs at that moment, and does not also run the short action. While a level is captured, holding Previous or Next repeats the step. That hold stays on the level. It is not a second Back, and it is not a private shortcut to another screen ([P-0016](pitfalls.md#p-0016-one-navigation-model)).
 

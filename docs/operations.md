@@ -67,6 +67,38 @@ idf.py build
 
 Delete a generated `sdkconfig` after changing `sdkconfig.defaults`. The generated file is gitignored and it wins ([P-0019](pitfalls.md#p-0019-leftover-sdkconfig)).
 
+## Audio Kit pin probe
+
+I2C and the bit clock are recorded for this kit. The word clock and ASDOUT are still open ([D-0017](decisions.md#d-0017-a1s-kit), [hardware](hardware.md)). `probe/` is a bench pass of this image ([D-0029](decisions.md#d-0029-a1s-pin-probe)). It stays off in `sdkconfig.defaults`. `test/run` does not build it ([P-0062](pitfalls.md#p-0062-a1s-pin-probe)).
+
+The pass scans both I2C pairs. It then programs the ES8388 at `0x10` on SDA GPIO33 and SCL GPIO32, listens while the codec is serial master, and only then clocks one bit-clock candidate at a time: GPIO27, then GPIO5. MCLK is GPIO0 and LRCK is GPIO25. DIN is GPIO35. DSDIN, ShutDown on GPIO21, the LEDs, and the Waveshare wires stay undriven. GPIO0 is released after each trial ([P-0052](pitfalls.md#p-0052-audio-kit-gpio0)). Leave KEY6 up while GPIO5 is the candidate. Leave the Waveshare module unplugged, including when RST is tied to the header reset pin. A wire on GPIO18, GPIO23, GPIO5, GPIO32, GPIO33, or GPIO27 loads the scan. DIP position 1 is the only GPIO13 position that is ON, so KEY2 is the key and the card and JTAG are off that pin.
+
+This kit's probe image header is 8 MB, from the 8192k boot reading. Chip revision v3.1 is recorded in [hardware](hardware.md). A `sdkconfig` left in `build/a1s-pin-probe/` from before that line still says 2 MB and wins ([P-0019](pitfalls.md#p-0019-leftover-sdkconfig)). Delete that directory before the next probe build. The Core Basic build does not use this flash size.
+
+The shared codec sequence leaves the ES8388 in slave mode, register 8 equal to `0x00`. Before the sample trials the pass writes register 8 as `0x80`, the Rev 5.0 default, which sets the serial port to master. The ESP32 then drives MCLK on GPIO0 and leaves GPIO27, GPIO5, and GPIO25 as inputs. The codec derives its bit clock and its word clock from MCLK in that mode. The log counts edges on those three pins and prints `master result:`. Leave KEY6 up during that count. Register 8 is written back to `0x00` before the sample trials.
+
+The sample trials power the ADC and select LINPUT1/RINPUT1, register 10 equal to `0x00`, then write register 10 as `0x50`, which Rev 5.0 defines as LINPUT2/RINPUT2. Play a continuous tone into J1 and leave it running. The log gives 8 seconds before those four trials. Exact zero on both inputs means GPIO35 stayed low. That is not a choice between GPIO27 and GPIO5 ([hardware](hardware.md)).
+
+Use the kit's UART socket, and only when that board is the one on the cable. From this shell, in the repository root:
+
+```sh
+idf.py -B build/a1s-pin-probe \
+    -DSDKCONFIG=build/a1s-pin-probe/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;probe/sdkconfig.defaults" \
+    set-target esp32
+idf.py -B build/a1s-pin-probe \
+    -DSDKCONFIG=build/a1s-pin-probe/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;probe/sdkconfig.defaults" \
+    build
+idf.py -B build/a1s-pin-probe \
+    -DSDKCONFIG=build/a1s-pin-probe/sdkconfig \
+    -p <port> flash monitor
+```
+
+`<port>` is the node chosen when the cable is plugged in. This page does not name one. The pass prints `result:` for I2C, then `master result:`, then `bclk result:`. One label, answered at `0x10` or `0x11` on both passes while the other pair is silent, is a reading of that pair. The bit clock is the `master result:` line. Exact zero on the sample trials means GPIO35 stayed low, and that log does not choose GPIO27 or GPIO5. Press one key at a time after the bit-clock lines and keep the level changes. GPIO36 and GPIO39 have no internal pull-up, so KEY1 and the jack switch can sit at either level until the contact moves.
+
+That log does not close [D-0017](decisions.md#d-0017-a1s-kit). The change that closes it copies the reading into [hardware](hardware.md) and assigns the profile in the same change. Flash this repository root again, with the product `sdkconfig`, to put the product image back. Do not point that build at `build/a1s-pin-probe`.
+
 ## Devcontainer
 
 The container is optional. The flake is still the environment, and the host shell is unchanged when Docker is never opened. Ubuntu 26.04 is the user session. Opening the folder asks which profile: **portula (NixOS host)**, **portula (Nix host)**, or **portula (Other host)**. NixOS and Nix bind the host store and do not install a second Nix. Other keeps a private Nix in the volume `portula-devcontainer-nix` and installs Nix 2.35.4 only when that volume has no profile for this uid ([P-0038](pitfalls.md#p-0038-floating-nix-installer)).

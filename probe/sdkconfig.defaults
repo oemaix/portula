@@ -1,0 +1,8 @@
+# Bench pass only. Append this file after sdkconfig.defaults.
+# The product build leaves the probe off (D-0029).
+# This kit's boot reading is 8192k, chip revision v3.1 (hardware.md).
+# The Core Basic image does not take this flash size.
+
+CONFIG_PORTULA_A1S_PIN_PROBE=y
+# CONFIG_ESPTOOLPY_FLASHSIZE_2MB is not set
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y

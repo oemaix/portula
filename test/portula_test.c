@@ -741,6 +741,27 @@ static void test_guards(void)
     CHECK(source_uses("bridge/portula_bridge.c", "PORTULA_FOUND_QUEUE_LEN", 0));
 }
 
+static void test_a1s_clock_pick(void)
+{
+    CHECK(portula_a1s_master_result(30654, 0, 0) == PORTULA_A1S_MASTER_GPIO27);
+    CHECK(portula_a1s_master_result(PORTULA_A1S_EDGE_MIN, PORTULA_A1S_EDGE_MIN - 1, 0) == PORTULA_A1S_MASTER_GPIO27);
+    CHECK(portula_a1s_master_result(0, 40000, 0) == PORTULA_A1S_MASTER_GPIO5);
+    CHECK(portula_a1s_master_result(0, 0, 0) == PORTULA_A1S_MASTER_STILL);
+    CHECK(portula_a1s_master_result(PORTULA_A1S_EDGE_MIN - 1, PORTULA_A1S_EDGE_MIN - 1, PORTULA_A1S_EDGE_MIN - 1) ==
+          PORTULA_A1S_MASTER_STILL);
+    CHECK(portula_a1s_master_result(PORTULA_A1S_EDGE_MIN, PORTULA_A1S_EDGE_MIN, 0) == PORTULA_A1S_MASTER_UNSPLIT);
+    CHECK(portula_a1s_master_result(0, 0, PORTULA_A1S_EDGE_MIN) == PORTULA_A1S_MASTER_UNSPLIT);
+
+    CHECK(portula_a1s_capture_moving(true, 0, 768, PORTULA_A1S_CHANGE_MIN, 0, PORTULA_A1S_SPAN_MIN + 1));
+    CHECK(!portula_a1s_capture_moving(true, 0, 768, PORTULA_A1S_CHANGE_MIN - 1, 0, 100));
+    CHECK(!portula_a1s_capture_moving(true, 0, 768, 100, 0, PORTULA_A1S_SPAN_MIN));
+    CHECK(!portula_a1s_capture_moving(false, 0, 768, 100, 0, 100));
+    CHECK(!portula_a1s_capture_moving(true, 1, 768, 100, 0, 100));
+    CHECK(portula_a1s_capture_exact_zero(768, 0, 0, 0));
+    CHECK(!portula_a1s_capture_exact_zero(768, 0, 0, 1));
+    CHECK(!portula_a1s_capture_exact_zero(0, 0, 0, 0));
+}
+
 static void test_tree_locks(void)
 {
     CHECK(portula_nvs_erase_before_retry(PORTULA_NVS_NO_FREE_PAGES));
@@ -774,6 +795,7 @@ int main(void)
     test_sbc_and_codec();
     test_panel_and_font();
     test_guards();
+    test_a1s_clock_pick();
     test_tree_locks();
     printf("portula tests: %d passed, %d failed\n", s_passed, s_failed);
     return s_failed == 0 ? 0 : 1;

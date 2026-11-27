@@ -22,10 +22,10 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0014](#d-0014-jacks) | Decided | Confirm each jack before selecting a codec mux |
 | [D-0015](#d-0015-gitignore) | Decided | Scratch, vendor copies, build output, and `.env` stay untracked |
 | [D-0016](#d-0016-core-basic-map) | Decided | 2018.03 Core: M144 side A, one cell in the GO Bottom |
-| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit codec pins and LCD GPIOs |
+| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit word clock, ASDOUT, CS at ground, and the audio runs |
 | [D-0018](#d-0018-atom-codec) | Undecided | Atom Lite codec, which must include a DAC |
 | [D-0019](#d-0019-network-sender) | Undecided | AirPlay and DLNA roles for the line sender |
-| [D-0020](#d-0020-button-map) | Undecided | Working map KEY1, KEY3, KEY5. Not final until the module test |
+| [D-0020](#d-0020-button-map) | Decided | KEY1 Previous, KEY3 Activate, KEY5 Next |
 | [D-0021](#d-0021-palette) | Decided | The UI palette and one accent per mode |
 | [D-0022](#d-0022-power-and-enclosure) | Undecided | Measured power, case, approvals |
 | [D-0023](#d-0023-remote) | Undecided | Git remote |
@@ -34,6 +34,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0026](#d-0026-audio-kit-screen) | Decided | Waveshare 2.4inch LCD on the Audio Kit |
 | [D-0027](#d-0027-github-checks) | Decided | GitHub runs the host suite, then builds the image |
 | [D-0028](#d-0028-ide-files) | Decided | `.cursor/` and `.vscode/` stay local |
+| [D-0029](#d-0029-a1s-pin-probe) | Decided | Audio Kit pin probe is a default-off pass of this image |
 
 ## Decided
 
@@ -156,6 +157,13 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Source:** Bench reading, 2026-11-24. The PCB mark, the USB-C trial, and the TN panel are recorded in [hardware](hardware.md).
 - **Consequence:** Those five GPIOs are the I2S map for this profile. GPIO13, GPIO15, and GPIO34 are still tied to the bottom board ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). Do not put the Core cell back in beside the bottom cell ([P-0021](pitfalls.md#p-0021-parallel-cells)). The face-button actions are [ui design](ui-design.md#actions). The Audio Kit keys stay [D-0020](#d-0020-button-map).
 
+### D-0020 Button map
+
+- **Status:** Decided
+- **Choice:** On the ESP32-Audio-Kit V2.2, KEY1 is Previous, KEY3 is Activate, a long press on KEY3 is Back, and KEY5 is Next. KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. KEY2, KEY4, and KEY6 are not actions. KEY4 is GPIO23 and KEY6 is GPIO5.
+- **Source:** The working map matched the Core Basic face. The 2026-11-27 pass read each of KEY1 through KEY6 as active low. The codec answered on GPIO33 and GPIO32, and the bit clock on this kit is GPIO27, so KEY5 on GPIO18 stays a key ([hardware](hardware.md)). Closed 2026-11-27.
+- **Consequence:** [ui design](ui-design.md#actions). The kit profile symbols stay unset until [D-0017](#d-0017-a1s-kit) assigns that profile. KEY6 is DC and KEY4 is DIN on the screen cable, so a press on either grounds that wire.
+
 ### D-0021 Palette
 
 - **Status:** Decided
@@ -168,7 +176,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** The ESP32-Audio-Kit V2.2 screen is the Waveshare 2.4inch LCD Module. The controller is the ILI9341. The link is 4-wire SPI, the glass is 240×320, and the module is powered from 3.3 V.
 - **Source:** Chosen 2026-11-25. The module schematic and the ILI9341 datasheet are under `docs/3rd-party/waveshare/`. The wiki's Raspberry Pi and Arduino tables are not this board's pins.
-- **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. Which kit GPIO drives DIN, SCK, DC, CS, RST, and BL stays with the phase-2 test ([D-0017](#d-0017-a1s-kit)). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
+- **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. The cable for this kit is in [hardware](hardware.md). RST is the header pin named reset, which is the EN net. The profile symbols stay with [D-0017](#d-0017-a1s-kit). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
 
 ### D-0027 GitHub checks
 
@@ -184,13 +192,20 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Source:** Project request, 2026-11-25, before the first push. This replaces the tracking choice in [D-0013](#d-0013-cursor-files).
 - **Consequence:** `.gitignore`. [operations](operations.md). [P-0030](pitfalls.md#p-0030-cursor-text).
 
+### D-0029 A1S pin probe
+
+- **Status:** Decided
+- **Choice:** The Figure 7 measurement is `probe/` in this image. `CONFIG_PORTULA_A1S_PIN_PROBE` stays off in `sdkconfig.defaults`. The bench build appends `probe/sdkconfig.defaults` and writes its `sdkconfig` under `build/a1s-pin-probe/`. That file sets an 8 MB image header for this kit. `test/run` does not build that pass. The pass scans both I2C labels, programs the ES8388, lets the codec drive the bit clock while the ESP32 drives only MCLK on GPIO0, then clocks GPIO27 and GPIO5 on LINPUT1/RINPUT1 and again on LINPUT2/RINPUT2 with LRCK on GPIO25, then reads the six keys and the headphone-jack switch. It does not drive DSDIN, ShutDown, the LEDs, or the Waveshare wires. GPIO0 is released after each clock trial.
+- **Source:** Project request, 2026-11-27. The module specification photographs one schematic twice, and the kit page does not say which label is on the board. The procedure has to be in the tree other people clone.
+- **Consequence:** [operations](operations.md), [hardware](hardware.md), [software](software.md). The 2026-11-27 `result:` line is recorded in [hardware](hardware.md). The Audio Kit GPIO symbols stay unset, and that log does not close [D-0017](#d-0017-a1s-kit). There is no second application ([P-0044](pitfalls.md#p-0044-one-image), [P-0062](pitfalls.md#p-0062-a1s-pin-probe)).
+
 ## Undecided
 
 ### D-0017 A1S kit
 
 - **Status:** Undecided
-- **Question:** Which of the two Figure 7 labels is this ESP32-A1S, and which kit GPIOs drive the Waveshare module. Four codec nets agree. The bit clock and the I2C pair each have two GPIO labels ([hardware](hardware.md)). The screen part is [D-0026](#d-0026-audio-kit-screen).
-- **Blocks:** The Audio Kit profile until the end of phase 2. That step is one test: pick a Figure 7 label, assign DIN, SCK, DC, CS, RST, and BL, and run line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards)). One label shares KEY4, KEY5, and KEY6 with the codec ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
+- **Question:** The 2026-11-27 bench pass answered the second Figure 7 label: SDA GPIO33, SCL GPIO32, address `0x10`, bit clock GPIO27. This kit's ESP32 is chip revision v3.1, and its flash reading is 8192k. The probe header is 8 MB. GPIO25 stayed at 1 while the codec was serial master, and the ASDOUT capture on GPIO35 stayed exact zero. The Waveshare cable is GPIO21 BL, GPIO22 SCK, GPIO23 DIN, GPIO5 DC, CS held at ground, and RST tied to the header pin named reset, which is the EN net. R6 on the module is removed. The module no longer holds the BL base at VCC, and the kit pulldown holds that net low. That follows the two sheets and is not a new probe pass ([hardware](hardware.md), [D-0026](#d-0026-audio-kit-screen)).
+- **Blocks:** The Audio Kit profile until the end of phase 2. What remains is the word-clock reading, a reading of ASDOUT, teaching the panel driver that CS is held at ground, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards), [D-0029](#d-0029-a1s-pin-probe)). The button map is [D-0020](#d-0020-button-map). The codec bus is GPIO33 and GPIO32 ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
 
 ### D-0018 Atom codec
 
@@ -203,12 +218,6 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Undecided
 - **Question:** Whether phase 4 is AirPlay, DLNA, or both, and which codecs the sender offers.
 - **Blocks:** Phase 4. Porta's receiver list (AirPlay 1, LPCM, WAV PCM, ALAC) was for a player, not for this sender. The Core Basic has no PSRAM. The sender has to fit beside Wi-Fi after Bluetooth has stopped. A short PCM or DLNA push stays among the options. AirPlay 2 does not ([P-0050](pitfalls.md#p-0050-renderer-before-sender)).
-
-### D-0020 Button map
-
-- **Status:** Undecided
-- **Question:** Whether the working Audio Kit map survives the module test. The working map matches the Core Basic face: KEY1 is Previous, KEY3 is Activate, a long press on KEY3 is Back, and KEY5 is Next. It is not the final map.
-- **Blocks:** Putting those keys into the kit profile before the test. KEY5 is GPIO18 on the kit schematic. One Figure 7 label calls GPIO18 the codec SDA. GPIO5 is KEY6, and one label calls GPIO5 the bit clock. Neither label is chosen ([D-0017](#d-0017-a1s-kit), [P-0055](pitfalls.md#p-0055-audio-kit-codec-pins), [hardware](hardware.md)). The Core Basic face stays A previous, B activate, long B back, C next ([ui design](ui-design.md#actions)).
 
 ### D-0022 Power and enclosure
 

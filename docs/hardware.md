@@ -94,7 +94,7 @@ With side A fitted, those three loads are SCLK, DOUT, and DIN. The microphone am
 
 ### Still open on this stack
 
-The face buttons are known. Which of them emits which action is [D-0020](decisions.md#d-0020-button-map). Scan I2C on the assembled stack before a driver trusts 0x75, 0x10, or 0x33 ([P-0013](pitfalls.md#p-0013-i2c)).
+The face buttons are A previous, B activate, a long press on B is Back, and C is Next ([ui design](ui-design.md#actions)). Scan I2C on the assembled stack before a driver trusts 0x75, 0x10, or 0x33 ([P-0013](pitfalls.md#p-0013-i2c)).
 
 ## ESP32-A1S kit
 
@@ -104,7 +104,7 @@ The board documents are `ESP32-Audio-Kit_V2.2_datasheet.pdf` (specification V1.1
 
 ### Module
 
-Original ESP32, Classic Bluetooth 4.2, ES8388, 64 Mbit PSRAM (8 MB). The kit specification states 4 MB SPI flash. The module supply is 3.0 V to 3.6 V, more than 500 mA. GPIO0 is pulled up and must be high for SPI boot. GPIO2 is pulled down and must be low to download. Figure 7 is a photograph of a schematic, and the same net is labeled twice. A second reading of that figure is kept beside the first. The profile takes neither until a test on this module ([P-0024](pitfalls.md#p-0024-a1s-pin-map), [D-0017](decisions.md#d-0017-a1s-kit)).
+Original ESP32, Classic Bluetooth 4.2, ES8388, 64 Mbit PSRAM (8 MB). The ESP32 on this kit is chip revision v3.1, from the 2026-11-27 boot log. The same log reads the flash as 8192k. The kit specification states 4 MB SPI flash. The probe image header follows the boot reading, 8 MB. The module supply is 3.0 V to 3.6 V, more than 500 mA. GPIO0 is pulled up and must be high for SPI boot. GPIO2 is pulled down and must be low to download. Figure 7 is a photograph of a schematic, and the same net is labeled twice. A second reading of that figure is kept beside the first. The bench pass on 2026-11-27 selected the second label for I2C. The profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) closes ([P-0024](pitfalls.md#p-0024-a1s-pin-map), [P-0062](pitfalls.md#p-0062-a1s-pin-probe)).
 
 Both readings agree on four nets. ASDOUT is drawn on VDET_2, which is GPIO35 and is input-only.
 
@@ -127,13 +127,34 @@ The first label puts the bit clock and I2C on KEY6, KEY5, and KEY4. The second l
 
 A published board table uses the same split. Its column for marks 2957 and 3478 is the second label (bit clock 27, SDA 33, SCL 32). Its other ES8388 column is the first label (bit clock 5, SDA 18, SCL 23). The number 2957 is printed in both columns of that table, so the mark alone does not choose. Those numbers are silk on kits. They are not defined in the V2.3 specification. This board's mark is not recorded.
 
-The same reading puts ES8388 pin 26, CE, at the midpoint of two 10 kΩ resistors toward AVCC. In I2C mode CE is the address bit AD0. A midpoint is not a logic level to copy. The address stays `001000` plus AD0 until that node is measured. The figure also shows pull-ups on SCL and SDA. Their exact values were not clear enough to keep.
+The same reading puts ES8388 pin 26, CE, at the midpoint of two 10 kΩ resistors, one toward AVCC and one toward AGND. AVCC on that sheet is the 3.3 V analog rail, so the drawn voltage is half of AVCC. ES8388 Rev 5.0 names that pin "control select or device address selection". In 2-wire mode CE, CCLK, and CDATA are AD0, SCL, and SDA, and the address is `001000` plus AD0. A high-to-low edge on CE selects SPI. A steady level leaves the chip in 2-wire. The Rev 5.0 text does not publish a high or low threshold for this pin. A midpoint is not a logic level to copy onto a GPIO. The figure also shows pull-ups on SCL and SDA. Their exact values were not clear enough to keep. On this kit the bus answered `0x10` and did not answer `0x11`, and the later readback matched the bytes just written, so the chip took AD0 as 0 and stayed in 2-wire. The CE node was not metered. The probe line `CE is not measured` says that.
+
+### Bench reading, 2026-11-27
+
+The pin probe in [operations](operations.md) ran on this kit. The boot log names ESP32 chip revision v3.1. The flash line says `generic` and 8192k. `generic` means the JEDEC ID was not in the driver's table. The size in that line is the one this kit's probe image uses: the header is 8 MB, set in `probe/sdkconfig.defaults`. V1.1 states 4 MB. The Core Basic image does not take this size ([P-0024](pitfalls.md#p-0024-a1s-pin-map)).
+
+| Pair | SDA | SCL | Module pull-ups only | Internal pull-up assist |
+| --- | --- | --- | --- | --- |
+| First label | 18 | 23 | 0 ACK, transfers timed out | 0 ACK |
+| Second label | 33 | 32 | ACK `0x10` | ACK `0x10` |
+
+The second pair answered with the internal pull-ups left off, so that pair already has pull-ups. The first pair does not. The result line names `figure7-second`.
+
+A later pass on the same day clocked GPIO27 and then GPIO5, with MCLK on GPIO0, LRCK on GPIO25, and DIN on GPIO35. Each trial returned 768 samples, every one of them 0, with no timeout. That is inconclusive. Exact zero is what GPIO35 does when the codec is not shifting, and it is also what an unselected analog input does. J1 had no tone during that pass. Neither pin is selected.
+
+A following pass read register `0x09` as `0x88` and register `0x0C` as `0x0C`, then clocked the same two pins while a line-level player at full volume fed J1. J1 is LINEINL and LINEINR. On the V2.2 module symbol those nets are pin 22 and pin 21. Each trial was again 768 samples, all zero, no timeout. The result line is `bclk result: inconclusive. Both candidates are exact zero.` Register 10 in that sequence is `0x00`, which Rev 5.0 defines as LINPUT1 and RINPUT1. The line jack and that input select are separate facts. Neither bit-clock pin is selected.
+
+A later pass the same day wrote register 10 as `0x00` and then `0x50`. Both values read back. `0x50` is LINPUT2 and RINPUT2. Register 3 read back `0x00` on every trial. Each of the four trials returned 768 samples, all zero, no timeout. GPIO35 stayed low for the whole capture. The ESP32 filled those buffers from its own clocks, so a low DIN is what the log shows. Neither input produced samples.
+
+The same image then wrote register 8 as `0x80` and read it back. That is the Rev 5.0 default: the serial port is master, and the codec derives its bit clock and its word clock from MCLK. The ESP32 drove only MCLK on GPIO0. GPIO27 changed 30654 times and finished at 0. GPIO5 changed 0 times and stayed at 1. GPIO25 changed 0 times and stayed at 1. The result line is `master result: GPIO27 is toggling. GPIO5 is not.` Register 13 in that sequence is `0x02`, which Rev 5.0 defines as an MCLK/LRCK ratio of 256, the same ratio the ESP32 was generating. The word clock did not appear on GPIO25. After register 8 was restored to `0x00`, the sample trials clocked GPIO27 as the bit clock and GPIO25 as the word clock and again read 768 zeros on GPIO35. The bit clock on this kit is GPIO27. The word clock and ASDOUT are still open. The profile symbols stay unset.
+
+After that line, KEY1 through KEY6 were pressed one at a time. Each pin sat at 1, fell to 0 while held, and returned to 1. That is the V2.2 key table, and a press is level 0. GPIO36 was read with its internal pull-up left off, and it still returned to 1. J2's switch stayed at 1. No plug was inserted in the headphone jack during this log.
 
 ### Kit, from the V2.2 schematic and V1.1
 
 The kit has no panel. J1 is the stereo line input (LINEINL, LINEINR). J2 is the headphone output (HPOUTL, HPOUTR). The jack switch on J2 is GPIO39, which is input-only. Two onboard microphones feed the codec's microphone inputs. They are not J1 ([P-0010](pitfalls.md#p-0010-jacks), [D-0014](decisions.md#d-0014-jacks)).
 
-Two speaker amplifiers take the codec's speaker pair, one channel each. Both control pins sit on the net ShutDown, which is GPIO21. The headphone jack is the codec headphone output and does not go through those amplifiers. The specification rates the speaker outputs at 3 W. The parameter table also lists a TF card up to 64 GB, a 3.7 V cell, and 5 V at up to 2 A with charging. The supply row is 4.7 V to 5.3 V, more than 1 A. Section 7.1 allows feeding the UART socket and the power socket together. The I/O table lists 12 mA as the maximum pin current. Those are ratings, not a measured rail current ([P-0020](pitfalls.md#p-0020-brownout)).
+Two speaker amplifiers take the codec's speaker pair, one channel each. The parts on this board are NS4150C. Both CTRL pins sit on the net ShutDown, which is GPIO21. CTRL low shuts the amplifier down. The headphone jack is the codec headphone output and does not go through those amplifiers. The specification rates the speaker outputs at 3 W. The parameter table also lists a TF card up to 64 GB, a 3.7 V cell, and 5 V at up to 2 A with charging. The supply row is 4.7 V to 5.3 V, more than 1 A. Section 7.1 allows feeding the UART socket and the power socket together. The I/O table lists 12 mA as the maximum pin current. Those are ratings, not a measured rail current ([P-0020](pitfalls.md#p-0020-brownout)).
 
 The TF socket, when the DIP switch selects it:
 
@@ -172,7 +193,7 @@ The schematic's DIP switch matches table 9 of V1.1. ON connects that function. T
 
 KEY2 is present only while position 1 is the one GPIO13 position that is ON. Phase 1 does not need the card, so GPIO13 can stay on KEY2.
 
-The JTAG header is MTDO on GPIO15, MTCK on GPIO13, MTDI on GPIO12, MTMS on GPIO14. The other headers carry GPIO21, GPIO22, GPIO19, GPIO23, GPIO18, GPIO5, and RXD0, TXD0, reset, GPIO0. The datasheet's 14-pin list is GND, IO0, reset, TX0, RX0, 3.3 V, 3.3 V, IO21, IO22, IO19, IO23, IO18, IO5, GND. KEY3 through KEY6, and the amplifier control, use those pins. LED4 is GPIO22. LED5 is GPIO19. The added screen uses the pins this test leaves free ([D-0026](decisions.md#d-0026-audio-kit-screen)).
+The JTAG header is MTDO on GPIO15, MTCK on GPIO13, MTDI on GPIO12, MTMS on GPIO14. The other headers carry GPIO21, GPIO22, GPIO19, GPIO23, GPIO18, GPIO5, and RXD0, TXD0, reset, GPIO0. The datasheet's 14-pin list is GND, IO0, reset, TX0, RX0, 3.3 V, 3.3 V, IO21, IO22, IO19, IO23, IO18, IO5, GND. The header pin named reset is the EN net. The instruction sheet names the reset button EN, and a press resets the system. KEY3 through KEY6, and the amplifier control, use the GPIO pins on that header. LED4 is GPIO22. LED5 is GPIO19. The added screen uses GPIO23, GPIO22, GPIO5, and GPIO21, and the reset pin for RST ([D-0026](decisions.md#d-0026-audio-kit-screen)).
 
 Two Micro-USB sockets: one is the UART, one is power. The power sheet has one cell and a charger whose pins are TEMP, PROG, CHRG, and STDBY. Charge and standby each have a lamp. That cell is the pack on this board ([P-0021](pitfalls.md#p-0021-parallel-cells)).
 
@@ -199,13 +220,24 @@ J1, and the wiki's cable table, use this order. J2 is the other 8-pin socket of 
 
 The Raspberry Pi, STM32, and Arduino columns on the wiki are those boards' examples ([P-0011](pitfalls.md#p-0011-foreign-pins)).
 
-BL drives an NPN base through 1 kΩ. A 10 kΩ resistor holds that base at VCC, so an open BL pin leaves the backlight on. The emitter is ground. The collector sinks four LED cathodes, each through 39 Ω. The LED current comes from VCC. High on BL turns the backlight on. PWM on BL is how this module dims. The module has no touch controller.
+BL drives an NPN base through R5, 1 kΩ. On an unmodified module, R6, 10 kΩ, holds that base at VCC, so an open BL pin leaves the backlight on. R6 is removed on this module. The emitter is ground. The collector sinks four LED cathodes, each through 39 Ω. The LED current comes from VCC. High on BL turns the backlight on. PWM on BL is how this module dims. The module has no touch controller. On the kit, IO21 reaches both NS4150C CTRL pins through R46, and R51 holds that CTRL node at ground. The values of R46 and R51 are not readable on the sheet. CTRL low shuts the amplifier down. With R6 gone, that pulldown holds the backlight off and both amplifiers shut down until IO21 is driven. That is the two sheets. It does not need another probe pass.
 
-One panel may hold CS low. The clock stays idle until a transfer. RST is still low at power-up. Which kit GPIO drives DIN, SCK, DC, and BL, and whether CS and RST are driven or held, is the open assignment.
+J1 RST goes straight to the controller RESET pin. The module sheet shows no pull on that net, so an open pin floats. The panel reset is low while power comes up, then high. The kit header pin named reset is EN, which is high while the chip runs and low while the reset button holds the chip in reset. Tie the module RST pin to that header pin. The RST GPIO stays unset. Boot is already past the driver's wait after reset rises.
+
+One panel may hold CS low. The clock stays idle until a transfer. The cable for this kit is below. The image still requires a CS GPIO before the panel opens, so CS held at ground needs that check changed when the profile is assigned.
+
+| Waveshare pin | Kit connection |
+| --- | --- |
+| DIN | GPIO23. This is also KEY4 |
+| SCK | GPIO22. This is also LED4 |
+| CS | Ground |
+| DC | GPIO5. This is also KEY6 |
+| BL | GPIO21. This is also NS4150C CTRL, through R46 |
+| RST | Header pin named reset. That pin is EN |
 
 ### Still open on this kit
 
-The Figure 7 label and the GPIO assignment for the Waveshare module are still open. That test, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on this board, are the last step of phase 2 ([D-0017](decisions.md#d-0017-a1s-kit), [D-0003](decisions.md#d-0003-boards)). The working key map, not a final one, is KEY1 Previous, KEY3 Activate with a long press as Back, and KEY5 Next ([D-0020](decisions.md#d-0020-button-map)). KEY5 is GPIO18. One Figure 7 label uses that pin as SDA. GPIO5 is KEY6, and the other open question is whether GPIO5 is the bit clock. The map follows whichever label a test on this module confirms. The active level of the amplifier CTRL pin is the part's own pin, and the sheet only names the net ShutDown.
+The I2C label on this kit is the second one: SDA GPIO33, SCL GPIO32, address `0x10`. The bit clock measured on this kit is GPIO27. In the master listen the codec toggled that pin and left GPIO5 at 1. GPIO25 stayed at 1 in that same listen, so the word clock is still open, and the ASDOUT capture on GPIO35 is still exact zero. The screen cable is recorded above, including RST on the header reset pin. What still closes phase 2 is the word-clock reading, a reading of ASDOUT, the panel driver accepting CS held at ground, and a run of line-to-Bluetooth and Bluetooth-to-the-jack ([D-0017](decisions.md#d-0017-a1s-kit), [D-0003](decisions.md#d-0003-boards)). The profile symbols stay unset ([P-0062](pitfalls.md#p-0062-a1s-pin-probe)). The key map is KEY1 Previous, KEY3 Activate with a long press as Back, and KEY5 Next ([D-0020](decisions.md#d-0020-button-map)). KEY5 is GPIO18. KEY6 is GPIO5 and is DC on this cable, and KEY4 is GPIO23 and is DIN. A press on either grounds that wire. GPIO21 low shuts both NS4150C amplifiers down and, with R6 removed, holds the backlight off.
 
 ## Atom Lite stack
 
@@ -222,7 +254,7 @@ A PCM1808 can sample a jack. It cannot play one ([P-0023](pitfalls.md#p-0023-adc
 
 ## Shared
 
-Classic Bluetooth exists on the original ESP32 and not on the S3 or the C and H series ([P-0003](pitfalls.md#p-0003-classic-bluetooth)). The 2017 Core sheet has no PSRAM, and the 2018.03 bench PCB is still on the 4 MB side of the 2020.6 change. The Audio Kit datasheet V1.1 states 4 MB flash and 64 Mbit PSRAM. The Atom Lite page lists 4 MB flash and no PSRAM. AAC still waits for the phase 2 memory record on that board: free heap, minimum free heap, and the largest free block after Bluetooth is up ([P-0004](pitfalls.md#p-0004-sbc-first), [roadmap](roadmap.md)). Flash size stays out of `sdkconfig.defaults` until the selected profile names the part on the bench. The IDF default of 2 MB is not a measurement.
+Classic Bluetooth exists on the original ESP32 and not on the S3 or the C and H series ([P-0003](pitfalls.md#p-0003-classic-bluetooth)). The 2017 Core sheet has no PSRAM, and the 2018.03 bench PCB is still on the 4 MB side of the 2020.6 change. The Audio Kit datasheet V1.1 states 4 MB flash and 64 Mbit PSRAM. The 2026-11-27 boot on this kit reported chip revision v3.1, flash ID `generic`, and 8192k. The probe image header for this kit is 8 MB. The Core Basic boot on the other board reported a GD part and 4096k, and that image does not use 8 MB. The Atom Lite page lists 4 MB flash and no PSRAM. AAC still waits for the phase 2 memory record on that board: free heap, minimum free heap, and the largest free block after Bluetooth is up ([P-0004](pitfalls.md#p-0004-sbc-first), [roadmap](roadmap.md)). Flash size stays out of `sdkconfig.defaults` until the selected profile names the part on the bench. The IDF default of 2 MB is not a measurement.
 
 ## Documents
 
@@ -235,6 +267,7 @@ Stored under `docs/3rd-party/`. Not in git.
 | `ai-thinker/ESP32-Audio-Kit_v2.2_schematic.pdf` | Kit schematic, 2019-04-09, the board on the bench |
 | `ai-thinker/ESP32-Audio-Kit_instruction.pdf` | English start sheet for the kit |
 | `everest/ES8388.pdf` | ES8388 datasheet, revision 5, July 2018 |
+| `nsiway/NS4150C.pdf` | NS4150C speaker amplifier. CTRL low shuts the part down. Identified on this kit |
 | `m5stack/M5-Core-Schematic_20171206.pdf` | Core schematic, 2017-12-06 |
 | `m5stack/M144_Module_Audio_schematic_v10.pdf` | Module Audio schematic |
 | `m5stack/M144_I2C_protocol.pdf` | STM32 register sheet, 2026-08-11 |

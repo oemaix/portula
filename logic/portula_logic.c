@@ -733,6 +733,31 @@ uint8_t portula_es8388_adc_power(void)
     return 0x00;
 }
 
+portula_a1s_master_t portula_a1s_master_result(int edges27, int edges5, int edges25)
+{
+    if (edges27 >= PORTULA_A1S_EDGE_MIN && edges5 < PORTULA_A1S_EDGE_MIN) {
+        return PORTULA_A1S_MASTER_GPIO27;
+    }
+    if (edges5 >= PORTULA_A1S_EDGE_MIN && edges27 < PORTULA_A1S_EDGE_MIN) {
+        return PORTULA_A1S_MASTER_GPIO5;
+    }
+    if (edges27 < PORTULA_A1S_EDGE_MIN && edges5 < PORTULA_A1S_EDGE_MIN && edges25 < PORTULA_A1S_EDGE_MIN) {
+        return PORTULA_A1S_MASTER_STILL;
+    }
+    return PORTULA_A1S_MASTER_UNSPLIT;
+}
+
+bool portula_a1s_capture_moving(bool opened, int timeouts, int samples, int changed, int lo, int hi)
+{
+    return opened && timeouts == 0 && samples > 0 && changed >= PORTULA_A1S_CHANGE_MIN &&
+           (hi - lo) > PORTULA_A1S_SPAN_MIN;
+}
+
+bool portula_a1s_capture_exact_zero(int samples, int changed, int lo, int hi)
+{
+    return samples > 0 && changed == 0 && lo == 0 && hi == 0;
+}
+
 bool portula_rate_ok(uint32_t hz)
 {
     return hz == 44100 || hz == 48000;

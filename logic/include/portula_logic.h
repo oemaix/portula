@@ -281,6 +281,22 @@ uint8_t portula_es8388_adc_power(void);
 bool portula_rate_ok(uint32_t hz);
 int portula_es8388_writes(uint8_t gain, bool muted, portula_codec_write_t *out, int cap);
 
+/* Audio Kit master listen and sample trials. The probe logs these results. */
+#define PORTULA_A1S_EDGE_MIN 32
+#define PORTULA_A1S_CHANGE_MIN 32
+#define PORTULA_A1S_SPAN_MIN 16
+
+typedef enum {
+    PORTULA_A1S_MASTER_GPIO27 = 0,
+    PORTULA_A1S_MASTER_GPIO5,
+    PORTULA_A1S_MASTER_STILL,
+    PORTULA_A1S_MASTER_UNSPLIT,
+} portula_a1s_master_t;
+
+portula_a1s_master_t portula_a1s_master_result(int edges27, int edges5, int edges25);
+bool portula_a1s_capture_moving(bool opened, int timeouts, int samples, int changed, int lo, int hi);
+bool portula_a1s_capture_exact_zero(int samples, int changed, int lo, int hi);
+
 bool portula_nvs_erase_before_retry(int32_t err);
 bool portula_gpio_ok(int pin);
 

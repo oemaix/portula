@@ -18,6 +18,6 @@ That runs the host suite, then builds the image. A green run is not a flash and 
 
 The default branch is `main`. A topic branch is `category/short-topic`. A commit subject is `type: summary`. One concern per change.
 
-GPIO numbers stay in Kconfig for the selected board. Do not add a second application, a later phase inside an earlier one, or a Spotify path. Extend `logic/` when a decision should be tested, and cover it from `test/portula_test.c`.
+GPIO numbers stay in Kconfig for the selected board. Do not add a second application, a later phase inside an earlier one, or a Spotify path. The Audio Kit pin probe is the default-off pass in [docs/operations.md](docs/operations.md). Extend `logic/` when a decision should be tested, and cover it from `test/portula_test.c`.
 
 A defect in the image or the specification can be a public issue. A vulnerability is not a public issue. Use [SECURITY.md](SECURITY.md).

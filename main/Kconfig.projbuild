@@ -17,11 +17,24 @@ config PORTULA_BOARD_CORE_BASIC
 
 config PORTULA_BOARD_A1S
     bool "ESP32-A1S kit"
+    help
+        The 2026-11-27 boot on the bench kit read chip revision v3.1
+        and flash 8192k. V1.1 states 4 MB. The probe image header is
+        8MB (probe/sdkconfig.defaults). GPIO symbols stay unset (D-0017).
 
 config PORTULA_BOARD_ATOM_LITE
     bool "M5 Atom Lite stack"
 
 endchoice
+
+config PORTULA_A1S_PIN_PROBE
+    bool "Audio Kit pin probe"
+    default n
+    help
+        Run probe/ instead of the product path (D-0029). The Audio Kit
+        GPIO symbols stay unset (D-0017). Leave this off for the product
+        build. test/run does not enable it. A generated sdkconfig that
+        still has it set wins over the defaults (P-0019).
 
 comment "Pins are -1, and the codec address is 0x00, unless this profile's decision has closed them. A closed value still does not open a bus until the scan sees the part."
 

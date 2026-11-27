@@ -2,7 +2,7 @@
 
 Status: phase 1 · 2026-11-25
 
-The repository root is the image ([D-0004](decisions.md#d-0004-one-image)). `main/app_main.c` logs the Kconfig board profile. On the Core Basic profile it starts NVS, the bridge, and the panel. There is no second `main/`, no `firmware/` tree, and no vendored copy of Porta or Postern. Audio stays in this image: I2S, the codec, and A2DP. ESP-ADF is not a component ([P-0056](pitfalls.md#p-0056-second-framework)).
+The repository root is the image ([D-0004](decisions.md#d-0004-one-image)). `main/app_main.c` logs the Kconfig board profile. On the Core Basic profile it starts NVS, the bridge, and the panel. There is no second `main/`, no `firmware/` tree, and no vendored copy of Porta or Postern. Audio stays in this image: I2S, the codec, and A2DP. ESP-ADF is not a component ([P-0056](pitfalls.md#p-0056-second-framework)). `probe/` is linked with this image. `CONFIG_PORTULA_A1S_PIN_PROBE` calls it and returns before the product path. The switch is off unless the bench build turns it on ([D-0029](decisions.md#d-0029-a1s-pin-probe)).
 
 ## Seams
 
@@ -15,6 +15,7 @@ Phase 1 adds these directories beside `main/`. `net/` waits for phase 3.
 | `input` | Buttons to the four actions. A wake press while the backlight is dim is not an action | I2C device addresses, the codec |
 | `ui` | The screen stack and painting | I2S, Bluetooth, Wi-Fi, I2C |
 | `bridge` | Codec, I2S, A2DP source, and in phase 2 the A2DP sink | Widgets |
+| `probe` | The Audio Kit Figure 7 scan, the bit-clock trials, and the key levels, when the bench switch is on | The board profile, the product I2S path, the panel, Bluetooth |
 | `net` | Phase 3 renderer and phase 4 sender | Bluetooth |
 
 `ui` sends a command when the focused stop is a bridge control. `bridge` answers with one snapshot: mode, link, a short label, the level step, meter bins, a clip flag, jack presence when the board has a reading, the battery step, the backlight choice, a peer-list generation, and a pairing code while numeric comparison is open. The snapshot has no PCM ([D-0008](decisions.md#d-0008-seam), [P-0017](pitfalls.md#p-0017-ui-seam)). Names in that snapshot fit a fixed 48-byte buffer.

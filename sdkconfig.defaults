@@ -7,8 +7,11 @@
 # CONFIG_ESP_WIFI_ENABLED has no prompt and stays at the SoC default.
 # AAC is not an endpoint (P-0004). Only the SBC encoder is registered.
 # CONFIG_I2C_ISR_IRAM_SAFE stays unset (P-0014).
+# The Audio Kit pin probe stays off. probe/sdkconfig.defaults turns it
+# on for the bench build directory only (D-0029).
 
 CONFIG_IDF_TARGET="esp32"
+# CONFIG_PORTULA_A1S_PIN_PROBE is not set
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 
