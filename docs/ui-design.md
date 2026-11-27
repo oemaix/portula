@@ -115,7 +115,7 @@ The same four actions cover those screens. Elaboration is density and feedback o
 
 ## Painting
 
-Static ground, rules, and labels are drawn as areas when the screen changes. A later tick repaints the box that changed: battery, link, label, meter, level, or soft keys. There is no 320×240 framebuffer ([P-0018](pitfalls.md#p-0018-panel-paint)).
+Static ground, rules, and labels are drawn as areas when the screen changes. A focus move redraws the two edges, not the body. A screen change draws the new rows over the old body and clears the uncovered tail. A later tick repaints the box that changed: battery, link, label, meter, level, or soft keys ([P-0061](pitfalls.md#p-0061-visible-repaint)). There is no 320×240 framebuffer ([P-0018](pitfalls.md#p-0018-panel-paint)).
 
 One scratch buffer, at most 8 KB, is reused for the meter, for a label that does not fit the card, and for the level bar. Fonts and icon shapes live in flash. Icons are lines and fills. Names and titles are fixed buffers of 48 bytes. The panel path does not allocate strings as it paints.
 

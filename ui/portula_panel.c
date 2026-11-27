@@ -24,6 +24,7 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "portula_font.h"
 #include "portula_logic.h"
@@ -38,8 +39,23 @@ static const char *TAG = "portula-panel";
 /* The one scratch buffer. The panel task is the only caller (P-0018). */
 static uint8_t s_scratch[SCRATCH_BYTES];
 static esp_lcd_panel_io_handle_t s_io;
+static SemaphoreHandle_t s_color_done;
 static bool s_up;
 static int s_bl = -1;
+
+static bool IRAM_ATTR color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata, void *ctx)
+{
+    (void)io;
+    (void)edata;
+    BaseType_t wake = pdFALSE;
+    xSemaphoreGiveFromISR((SemaphoreHandle_t)ctx, &wake);
+    return wake == pdTRUE;
+}
+
+static void color_wait(void)
+{
+    xSemaphoreTake(s_color_done, portMAX_DELAY);
+}
 
 static bool pin_ok(int pin)
 {
@@ -64,7 +80,8 @@ static void panel_hw_init(void)
     static const uint8_t gamma_n[] = {
         0x00, 0x0E, 0x14, 0x03, 0x11, 0x07, 0x31, 0xC1, 0x48, 0x08, 0x0F, 0x0C, 0x31, 0x36, 0x0F,
     };
-    const uint8_t madctl = 0x68;
+    /* 2018.03 TN, buttons along the bottom. 0x68 swaps axes and puts the top row on the right (P-0054). */
+    const uint8_t madctl = 0x08;
 
     cmd(0xCF, (const uint8_t[]){0x00, 0xC1, 0x30}, 3);
     cmd(0xED, (const uint8_t[]){0x64, 0x03, 0x12, 0x81}, 4);
@@ -154,12 +171,20 @@ bool portula_panel_open(void)
         .quadhd_io_num = -1,
         .max_transfer_sz = SCRATCH_BYTES,
     };
+    s_color_done = xSemaphoreCreateBinary();
+    if (s_color_done == NULL) {
+        ESP_LOGE(TAG, "panel semaphore failed");
+        return false;
+    }
     esp_lcd_panel_io_spi_config_t io_cfg = {
         .cs_gpio_num = cs,
         .dc_gpio_num = dc,
         .spi_mode = 0,
-        .pclk_hz = 20 * 1000 * 1000,
+        /* 40 MHz is the write clock this panel uses. 20 MHz made a repaint slow enough to watch (P-0061). */
+        .pclk_hz = 40 * 1000 * 1000,
         .trans_queue_depth = 8,
+        .on_color_trans_done = color_done,
+        .user_ctx = s_color_done,
         .lcd_cmd_bits = 8,
         .lcd_param_bits = 8,
     };
@@ -224,7 +249,10 @@ void portula_panel_fill(int x, int y, int w, int h, uint16_t color)
         };
         esp_lcd_panel_io_tx_param(s_io, 0x2A, caset, 4);
         esp_lcd_panel_io_tx_param(s_io, 0x2B, raset, 4);
-        esp_lcd_panel_io_tx_color(s_io, 0x2C, s_scratch, (size_t)line_bytes * n);
+        if (esp_lcd_panel_io_tx_color(s_io, 0x2C, s_scratch, (size_t)line_bytes * n) == ESP_OK) {
+            /* The driver queues the pixels and returns. The next row reuses this buffer (P-0060). */
+            color_wait();
+        }
         done += n;
     }
 }
@@ -269,5 +297,7 @@ void portula_panel_text(int x, int y, int max_w, const char *text, uint16_t fg, 
     };
     esp_lcd_panel_io_tx_param(s_io, 0x2A, caset, 4);
     esp_lcd_panel_io_tx_param(s_io, 0x2B, raset, 4);
-    esp_lcd_panel_io_tx_color(s_io, 0x2C, s_scratch, (size_t)w * h * 2);
+    if (esp_lcd_panel_io_tx_color(s_io, 0x2C, s_scratch, (size_t)w * h * 2) == ESP_OK) {
+        color_wait();
+    }
 }

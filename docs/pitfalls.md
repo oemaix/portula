@@ -247,8 +247,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0040 Serial device node
 
 - **Status:** Open
-- **Avoid:** Do not `mknod` the serial node inside the container. Do not mount the host `/dev` on the container `/dev`. Do not bind one host device inode with `--device`. Do not `--group-add dialout`. Do not make the host nodes world-writable. Do not name a baud rate or a flash offset in `devcontainer.json`. Do not treat a `uaccess` tag on the parent USB device as access to the tty node. Do not link only `ttyUSB0` and `ttyACM0`. Do not open the host tty from the serial scan.
-- **Why:** The bench nodes are `ttyUSB*` (major 188) and `ttyACM*` (major 166). Rootless Docker maps container uid 0 to the host user, then drops the host supplementary groups. `mknod` in that user namespace returns EPERM. A `--device` bind is one host inode and disappears when the cable is unplugged. Each profile bind-mounts the host `/dev` at `/host-dev`. `.devcontainer/serial-link.sh` links each matching node into `/dev` and repeats the scan while the container runs. Opening the node from that scan toggles modem lines and resets the board. `.devcontainer/nixos-host/serial.rules` sets mode `0660`, group `dialout`, and `TAG+="uaccess"` on every such node. A tag on the parent USB device does not do that.
+- **Avoid:** Do not `mknod` the serial node inside the container. Do not mount the host `/dev` on the container `/dev`. Do not bind one host device inode with `--device`. Do not symlink a host tty into `/dev`. Do not `--group-add dialout`. Do not make the host nodes world-writable. Do not name a baud rate or a flash offset in `devcontainer.json`. Do not treat a `uaccess` tag on the parent USB device as access to the tty node. Do not put that tag in `99-local.rules`. Do not mount only `ttyUSB0` and `ttyACM0`. Do not open the host tty from the serial scan.
+- **Why:** The bench nodes are `ttyUSB*` (major 188) and `ttyACM*` (major 166). Rootless Docker maps container uid 0 to the host user, then drops the host supplementary groups. `mknod` in that user namespace returns EPERM. A `--device` bind is one host inode and disappears when the cable is unplugged. Each profile bind-mounts the host `/dev` at `/host-dev`. `.devcontainer/serial-link.sh` bind-mounts each matching node onto `/dev` and repeats the scan while the container runs. `idf.py` opens that path from bubblewrap. The sandbox bind-mounts `/host-dev` with `nodev`, so a symlink open returns EACCES. The node on the container `/dev` tmpfs is reached through `--dev-bind`. Opening the node from the scan toggles modem lines and resets the board. `.devcontainer/nixos-host/serial.rules` sets mode `0660`, group `dialout`, and `TAG+="uaccess"` on every such node, in a file named `70-serial-uaccess.rules`. `73-seat-late.rules` schedules the ACL builtin, and a tag added from `99-local.rules` arrives too late. A tag on the parent USB device does not apply to the tty node.
 
 ### P-0041 FHS namespace
 
@@ -331,8 +331,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0054 Core Basic panel
 
 - **Status:** Open
-- **Avoid:** Do not init the 2018.03 Core panel with the IPS color correction from M5Stack library v0.2.8. Do not treat that panel as the ILI9342C IPS part named on the current Basic page.
-- **Why:** The 2019.7 change is TN to IPS, and that library fix exists because the two panels invert each other. This PCB is marked 2018.03, and the picture looks like the TN panel. The SPI pins stay the 2017 sheet ([hardware](hardware.md)).
+- **Avoid:** Do not init the 2018.03 Core panel with the IPS color correction from M5Stack library v0.2.8. Do not treat that panel as the ILI9342C IPS part named on the current Basic page. Do not use MADCTL `0x68` on it.
+- **Why:** The 2019.7 change is TN to IPS, and that library fix exists because the two panels invert each other. This PCB is marked 2018.03, and the picture looks like the TN panel. The SPI pins stay the 2017 sheet ([hardware](hardware.md)). Landscape with the buttons along the bottom is MADCTL `0x08`. `0x68` exchanges rows and columns, so the top row of the 320×240 frame sits on the right.
 
 ### P-0055 Audio Kit codec pins
 
@@ -363,3 +363,15 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not turn `test/` into a second ESP-IDF application, a `firmware/` tree, or another `main/`. Do not apt-install a compiler for it. Do not treat a green host run as a flash or as audio leaving the jack.
 - **Why:** The host suite links `logic/` and the font with the compiler already inside the IDF environment, then `test/run` builds the one image ([D-0004](decisions.md#d-0004-one-image), [D-0027](decisions.md#d-0027-github-checks)). Hearing the bridge stays a later test on a board ([P-0045](#p-0045-build-is-not-a-listening-test)).
+
+### P-0060 Panel color buffer
+
+- **Status:** Open
+- **Avoid:** Do not write the scratch buffer again until the color transfer has finished. Do not treat `esp_lcd_panel_io_tx_color` as a call that waits.
+- **Why:** The SPI driver queues the pixels and returns. On the Core Basic the next fill reused that buffer while the transfer was still reading it. Rules came out dashed and glyphs came out sheared. A short label often finished in time and still looked intact. The panel task waits for `on_color_trans_done` before the next draw.
+
+### P-0061 Visible repaint
+
+- **Status:** Open
+- **Avoid:** Do not clear the body and draw it again for a focus move or before the next screen. Do not clear diagnostics on every pass. Do not leave this panel's SPI write clock at 20 MHz.
+- **Why:** On the Core2 a per-pixel walk took seconds, so the paint was something you could watch ([P-0018](#p-0018-panel-paint)). Area fills removed that walk. A focus move still cleared the 320×176 body and redrew every card, and the write clock was 20 MHz, so the same procedure was visible on the Core Basic. Home then redrew only the two edges. Menu, devices, settings, and diagnostics still cleared that body first, and diagnostics repeated the clear on every pass. A screen change draws the new rows over the old body and clears the uncovered tail. Diagnostics redraws a heap line only when that number changes. The write clock is 40 MHz.

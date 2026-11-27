@@ -63,7 +63,7 @@ idf.py set-target esp32
 idf.py build
 ```
 
-`idf.py` enters its install through bubblewrap and needs a mount namespace ([P-0041](pitfalls.md#p-0041-fhs-namespace)). Flash with `idf.py -p` and the port chosen at that moment. This page does not name a port, a baud rate, or an offset. The container links every host `ttyUSB*` and `ttyACM*` node into `/dev` while it runs ([P-0040](pitfalls.md#p-0040-serial-device-node)).
+`idf.py` enters its install through bubblewrap and needs a mount namespace ([P-0041](pitfalls.md#p-0041-fhs-namespace)). Flash with `idf.py -p` and the port chosen at that moment. This page does not name a port, a baud rate, or an offset. The container bind-mounts every host `ttyUSB*` and `ttyACM*` node onto `/dev` while it runs ([P-0040](pitfalls.md#p-0040-serial-device-node)).
 
 Delete a generated `sdkconfig` after changing `sdkconfig.defaults`. The generated file is gitignored and it wins ([P-0019](pitfalls.md#p-0019-leftover-sdkconfig)).
 
@@ -71,7 +71,7 @@ Delete a generated `sdkconfig` after changing `sdkconfig.defaults`. The generate
 
 The container is optional. The flake is still the environment, and the host shell is unchanged when Docker is never opened. Ubuntu 26.04 is the user session. Opening the folder asks which profile: **portula (NixOS host)**, **portula (Nix host)**, or **portula (Other host)**. NixOS and Nix bind the host store and do not install a second Nix. Other keeps a private Nix in the volume `portula-devcontainer-nix` and installs Nix 2.35.4 only when that volume has no profile for this uid ([P-0038](pitfalls.md#p-0038-floating-nix-installer)).
 
-Each profile adds `SYS_ADMIN` and `seccomp=unconfined` so `idf.py` can create its mount namespace. The host `/dev` is mounted at `/host-dev`. While the container runs, `serial-link.sh` links every `ttyUSB*` and `ttyACM*` node into `/dev` and does not open it. Majors 188 and 166 are allowed. On NixOS, import `.devcontainer/nixos-host/serial-udev.nix` so the session user can open the node. The checkout is bind-mounted at `/workspace` ([P-0039](pitfalls.md#p-0039-checkout-path)).
+Each profile adds `SYS_ADMIN` and `seccomp=unconfined` so `idf.py` can create its mount namespace. The host `/dev` is mounted at `/host-dev`. While the container runs, `serial-link.sh` bind-mounts every `ttyUSB*` and `ttyACM*` node onto `/dev` and does not open it. Majors 188 and 166 are allowed. On NixOS, import `.devcontainer/nixos-host/serial-udev.nix` so the session user can open the node. The checkout is bind-mounted at `/workspace` ([P-0039](pitfalls.md#p-0039-checkout-path)).
 
 `sandbox = false` is written only into the container home, and only when the daemon socket is absent ([P-0033](pitfalls.md#p-0033-container-sandbox)).
 

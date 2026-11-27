@@ -44,7 +44,7 @@ The face buttons are input-only ([P-0009](pitfalls.md#p-0009-input-only-gpio)). 
 | LCD MOSI, MISO, CLK, CS, DC, RST, backlight | 23, 19, 18, 14, 27, 33, 32 |
 | TF card CS, shared SPI with the panel | 4, on 23, 19, 18 |
 
-The panel is 320×240 TN. The speaker is the GPIO25 DAC and an NS4148. It does not use the M-Bus I2S pins ([P-0022](pitfalls.md#p-0022-speaker-and-codec)). Leave it off until a profile turns it on: it is a second output, and the pack current is unmeasured ([P-0020](pitfalls.md#p-0020-brownout)).
+The panel is 320×240 TN. Landscape, with the buttons along the bottom, is MADCTL `0x08`. `0x68` puts the top row on the right ([P-0054](pitfalls.md#p-0054-core-basic-panel)). The speaker is the GPIO25 DAC and an NS4148. It does not use the M-Bus I2S pins ([P-0022](pitfalls.md#p-0022-speaker-and-codec)). Leave it off until a profile turns it on: it is a second output, and the pack current is unmeasured ([P-0020](pitfalls.md#p-0020-brownout)).
 
 IP5306 is the onboard charger and 5 V boost. The sheet says its I2C address is 0x75. Grove port A is the same I2C pair, and its red wire is 5 V.
 

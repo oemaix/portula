@@ -1,7 +1,10 @@
 #!/bin/sh
-# Link host ttyUSB* and ttyACM* into /dev. Do not open them: open toggles
-# modem lines and resets the board. Do not mknod. The host devtmpfs is
-# mounted at /host-dev.
+# Bind-mount host ttyUSB* and ttyACM* onto /dev. Do not symlink them:
+# idf.py opens the path from bubblewrap, and that sandbox bind-mounts
+# /host-dev with nodev, so the symlink open returns EACCES. A node on
+# the container /dev tmpfs is reached through bwrap --dev-bind. Do not
+# open the node: open toggles modem lines and resets the board. Do not
+# mknod. The host devtmpfs is mounted at /host-dev.
 set -eu
 
 host_dev=${SERIAL_HOST_DEV:-/host-dev}
@@ -19,6 +22,31 @@ is_serial_name() {
   esac
 }
 
+is_mounted() {
+  findmnt -n -M "$1" >/dev/null 2>&1
+}
+
+mount_node() {
+  host=$1
+  path=$2
+  if is_mounted "$path"; then
+    return 0
+  fi
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    rm -f "$path" || return 0
+  fi
+  if ! : >"$path"; then
+    note "create $path failed."
+    return 0
+  fi
+  if mount --bind "$host" "$path"; then
+    note "mounted $path"
+  else
+    rm -f "$path"
+    note "mount $path failed."
+  fi
+}
+
 sync_serial() {
   if [ ! -d "$host_dev" ]; then
     return 1
@@ -27,36 +55,20 @@ sync_serial() {
     [ -c "$host" ] || continue
     name=${host##*/}
     is_serial_name "$name" || continue
-    path="$dev_dir/$name"
-    if [ -L "$path" ] && [ "$(readlink "$path")" = "$host" ]; then
-      continue
-    fi
-    if [ -e "$path" ] && [ ! -L "$path" ]; then
-      rm -f "$path" 2>/dev/null || true
-      if [ -e "$path" ]; then
-        note "$path is a mount and was left in place."
-        continue
-      fi
-    fi
-    if ln -sfn "$host" "$path"; then
-      note "linked $path"
-    else
-      note "ln $path failed."
-    fi
+    mount_node "$host" "$dev_dir/$name"
   done
   for path in "$dev_dir"/ttyUSB* "$dev_dir"/ttyACM*; do
-    [ -L "$path" ] || continue
-    target=$(readlink "$path") || continue
-    case "$target" in
-      "$host_dev"/ttyUSB*|"$host_dev"/ttyACM*) ;;
-      *) continue ;;
-    esac
-    name=${target##*/}
+    [ -e "$path" ] || [ -L "$path" ] || continue
+    name=${path##*/}
     is_serial_name "$name" || continue
-    if [ ! -c "$target" ]; then
-      rm -f "$path"
-      note "removed $path"
+    if [ -c "$host_dev/$name" ]; then
+      continue
     fi
+    if is_mounted "$path"; then
+      umount "$path" || true
+    fi
+    rm -f "$path"
+    note "removed $path"
   done
 }
 

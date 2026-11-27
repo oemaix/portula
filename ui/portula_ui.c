@@ -231,21 +231,34 @@ static void paint_status(const portula_snapshot_t *snap)
     portula_panel_fill(0, STATUS_H - 1, SCREEN_W, 1, COL_DIVIDER);
 }
 
+static void home_stop(int index, int *y, int *h)
+{
+    static const int ys[3] = {32, 76, 160};
+    static const int hs[3] = {40, 44, 36};
+    *y = ys[index];
+    *h = hs[index];
+}
+
+static void paint_home_edge(int index, bool focused)
+{
+    int y = 0;
+    int h = 0;
+    home_stop(index, &y, &h);
+    outline(4, y, 312, h, focused ? COL_ACCENT : COL_DIVIDER);
+}
+
 static void paint_home(const portula_snapshot_t *snap)
 {
     char line[PORTULA_LABEL_LEN];
     const int xs = 4;
     const int ws = 312;
-    struct {
-        int y;
-        int h;
-    } stops[3] = {{32, 40}, {76, 44}, {160, 36}};
 
-    portula_panel_fill(0, STATUS_H, SCREEN_W, SOFT_Y - STATUS_H, COL_BG);
     for (int i = 0; i < 3; i++) {
-        uint16_t edge = (s_focus == i) ? COL_ACCENT : COL_DIVIDER;
-        portula_panel_fill(xs, stops[i].y, ws, stops[i].h, COL_SURFACE);
-        outline(xs, stops[i].y, ws, stops[i].h, edge);
+        int y = 0;
+        int h = 0;
+        home_stop(i, &y, &h);
+        portula_panel_fill(xs, y, ws, h, COL_SURFACE);
+        paint_home_edge(i, s_focus == i);
     }
     text_at(12, 40, 280, "Jack > Bluetooth", COL_ACCENT, COL_SURFACE);
     snprintf(line, sizeof(line), "SBC  %s  %s", rate_name(snap->sample_hz), link_name(snap->link));
@@ -301,62 +314,101 @@ static int signal_bars(int8_t rssi)
     return portula_signal_bars(rssi);
 }
 
-static void paint_list(const char *title, int rows, const portula_snapshot_t *snap)
+static int list_rows_now(void)
 {
-    (void)snap;
-    portula_panel_fill(0, STATUS_H, SCREEN_W, SOFT_Y - STATUS_H, COL_BG);
-    text_at(8, 32, 200, title, COL_SECOND, COL_BG);
-    int visible = 4;
-    int first = 0;
-    if (s_focus >= visible) {
-        first = s_focus - visible + 1;
+    if (s_screen == PORTULA_SCREEN_MENU || s_screen == PORTULA_SCREEN_SETTINGS) {
+        return 2;
     }
+    if (s_screen == PORTULA_SCREEN_DEVICES) {
+        return 1 + portula_bridge_copy_peers(NULL, 0);
+    }
+    return 0;
+}
+
+static int list_first(int focus)
+{
+    return focus >= 4 ? focus - 3 : 0;
+}
+
+static void paint_list_index(const portula_snapshot_t *snap, int index, int rows, int first)
+{
+    int slot = index - first;
+    if (index < 0 || index >= rows || slot < 0 || slot >= 4) {
+        return;
+    }
+    int y = 48 + slot * 36;
     portula_peer_view_t peers[PORTULA_PEER_MAX];
     int peers_n = 0;
     if (s_screen == PORTULA_SCREEN_DEVICES) {
         peers_n = portula_bridge_copy_peers(peers, PORTULA_PEER_MAX);
     }
-    for (int slot = 0; slot < visible; slot++) {
-        int index = first + slot;
-        if (index >= rows) {
-            break;
+    bool marked = false;
+    const char *text = "";
+    const char *extra = NULL;
+    char name[PORTULA_LABEL_LEN];
+    name[0] = '\0';
+    if (s_screen == PORTULA_SCREEN_MENU) {
+        text = index == 0 ? "Line to Bluetooth" : "Settings";
+        marked = index == 0 && snap->mode == PORTULA_MODE_LINE_BT;
+    } else if (s_screen == PORTULA_SCREEN_SETTINGS) {
+        if (index == 0) {
+            text = "Backlight";
+            extra = backlight_name(snap->backlight);
+        } else {
+            text = "Diagnostics";
         }
-        int y = 48 + slot * 36;
-        bool marked = false;
-        const char *text = "";
-        const char *extra = NULL;
-        char name[PORTULA_LABEL_LEN];
-        name[0] = '\0';
-        if (s_screen == PORTULA_SCREEN_MENU) {
-            text = index == 0 ? "Line to Bluetooth" : "Settings";
-            marked = index == 0 && snap->mode == PORTULA_MODE_LINE_BT;
-        } else if (s_screen == PORTULA_SCREEN_SETTINGS) {
-            if (index == 0) {
-                text = "Backlight";
-                extra = backlight_name(snap->backlight);
-            } else {
-                text = "Diagnostics";
-            }
-        } else if (index == 0) {
-            text = snap->discovering ? "Searching" : "Search";
-        } else if (index - 1 < peers_n) {
-            const portula_peer_view_t *peer = &peers[index - 1];
-            snprintf(name, sizeof(name), "%s", peer->name);
-            text = name;
-            if (peer->connected) {
-                extra = "Up";
-            }
-            paint_row(y, 32, index == s_focus, marked, text, extra);
-            if (peer->rssi_known) {
-                int bars = signal_bars(peer->rssi);
-                for (int b = 0; b < bars; b++) {
-                    portula_panel_fill(250 + b * 5, y + 20 - b * 3, 3, 4 + b * 3, COL_SECOND);
-                }
-            }
-            continue;
+    } else if (index == 0) {
+        text = snap->discovering ? "Searching" : "Search";
+    } else if (index - 1 < peers_n) {
+        const portula_peer_view_t *peer = &peers[index - 1];
+        snprintf(name, sizeof(name), "%s", peer->name);
+        text = name;
+        if (peer->connected) {
+            extra = "Up";
         }
         paint_row(y, 32, index == s_focus, marked, text, extra);
+        if (peer->rssi_known) {
+            int bars = signal_bars(peer->rssi);
+            for (int b = 0; b < bars; b++) {
+                portula_panel_fill(250 + b * 5, y + 20 - b * 3, 3, 4 + b * 3, COL_SECOND);
+            }
+        }
+        return;
     }
+    paint_row(y, 32, index == s_focus, marked, text, extra);
+}
+
+static void paint_list_slots(const portula_snapshot_t *snap, int rows)
+{
+    int first = list_first(s_focus);
+    int shown = rows - first;
+    if (shown > 4) {
+        shown = 4;
+    }
+    if (shown < 0) {
+        shown = 0;
+    }
+    for (int slot = 0; slot < shown; slot++) {
+        paint_list_index(snap, first + slot, rows, first);
+    }
+    for (int slot = 0; slot + 1 < shown; slot++) {
+        portula_panel_fill(0, 48 + slot * 36 + 32, SCREEN_W, 4, COL_BG);
+    }
+    int bottom = shown == 0 ? 48 : 48 + (shown - 1) * 36 + 32;
+    if (shown > 0) {
+        portula_panel_fill(0, 48, 4, bottom - 48, COL_BG);
+        portula_panel_fill(316, 48, 4, bottom - 48, COL_BG);
+    }
+    if (bottom < SOFT_Y) {
+        portula_panel_fill(0, bottom, SCREEN_W, SOFT_Y - bottom, COL_BG);
+    }
+}
+
+static void paint_list(const char *title, int rows, const portula_snapshot_t *snap)
+{
+    portula_panel_fill(0, STATUS_H, SCREEN_W, 48 - STATUS_H, COL_BG);
+    text_at(8, 32, 200, title, COL_SECOND, COL_BG);
+    paint_list_slots(snap, rows);
 }
 
 static void paint_pair(const portula_snapshot_t *snap)
@@ -369,21 +421,49 @@ static void paint_pair(const portula_snapshot_t *snap)
     text_at(8, 112, 280, "Yes accepts. Back rejects.", COL_SECOND, COL_BG);
 }
 
-static void paint_diag(void)
+static uint32_t s_diag_free;
+static uint32_t s_diag_min;
+static uint32_t s_diag_big;
+static bool s_diag_seen;
+
+static void diag_line(int y, const char *line)
+{
+    portula_panel_fill(8, y, 280, 8, COL_BG);
+    text_at(8, y, 280, line, COL_TEXT, COL_BG);
+}
+
+static void paint_diag_lines(void)
 {
     char line[PORTULA_LABEL_LEN];
+    uint32_t free_b = (uint32_t)esp_get_free_heap_size();
+    uint32_t min_b = (uint32_t)esp_get_minimum_free_heap_size();
+    uint32_t big_b = (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+    if (s_diag_seen && free_b == s_diag_free && min_b == s_diag_min && big_b == s_diag_big) {
+        return;
+    }
+    s_diag_free = free_b;
+    s_diag_min = min_b;
+    s_diag_big = big_b;
+    s_diag_seen = true;
+    snprintf(line, sizeof(line), "free %lu", (unsigned long)free_b);
+    diag_line(64, line);
+    snprintf(line, sizeof(line), "min %lu", (unsigned long)min_b);
+    diag_line(80, line);
+    snprintf(line, sizeof(line), "big %lu", (unsigned long)big_b);
+    diag_line(96, line);
+}
+
+static void paint_diag(void)
+{
     const esp_app_desc_t *app = esp_app_get_description();
-    portula_panel_fill(0, STATUS_H, SCREEN_W, SOFT_Y - STATUS_H, COL_BG);
+    char line[PORTULA_LABEL_LEN];
+    s_diag_seen = false;
+    portula_panel_fill(0, STATUS_H, SCREEN_W, 120 - STATUS_H, COL_BG);
     text_at(8, 40, 280, "Diagnostics", COL_SECOND, COL_BG);
-    snprintf(line, sizeof(line), "free %lu", (unsigned long)esp_get_free_heap_size());
-    text_at(8, 64, 280, line, COL_TEXT, COL_BG);
-    snprintf(line, sizeof(line), "min %lu", (unsigned long)esp_get_minimum_free_heap_size());
-    text_at(8, 80, 280, line, COL_TEXT, COL_BG);
-    snprintf(line, sizeof(line), "big %lu",
-             (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-    text_at(8, 96, 280, line, COL_TEXT, COL_BG);
+    paint_diag_lines();
     snprintf(line, sizeof(line), "ver %s", app != NULL ? app->version : "?");
-    text_at(8, 112, 280, line, COL_TEXT, COL_BG);
+    diag_line(112, line);
+    portula_panel_fill(0, 120, SCREEN_W, SOFT_Y - 120, COL_BG);
 }
 
 static void paint_all(const portula_snapshot_t *snap)
@@ -394,6 +474,13 @@ static void paint_all(const portula_snapshot_t *snap)
         paint_pair(snap);
     } else if (s_screen == PORTULA_SCREEN_HOME) {
         paint_home(snap);
+        portula_panel_fill(0, STATUS_H, SCREEN_W, 4, COL_BG);
+        portula_panel_fill(0, 72, SCREEN_W, 4, COL_BG);
+        portula_panel_fill(0, 120, SCREEN_W, 4, COL_BG);
+        portula_panel_fill(0, 156, SCREEN_W, 4, COL_BG);
+        portula_panel_fill(0, 196, SCREEN_W, SOFT_Y - 196, COL_BG);
+        portula_panel_fill(0, 32, 4, 164, COL_BG);
+        portula_panel_fill(316, 32, 4, 164, COL_BG);
     } else if (s_screen == PORTULA_SCREEN_DIAG) {
         paint_diag();
     } else if (s_screen == PORTULA_SCREEN_MENU) {
@@ -414,6 +501,33 @@ static bool meter_changed(const portula_snapshot_t *snap)
     return memcmp(s_shown.meter, snap->meter, sizeof(snap->meter)) != 0 || s_shown.clip != snap->clip;
 }
 
+static void paint_focus_move(const portula_snapshot_t *snap, int old_focus)
+{
+    if (s_screen == PORTULA_SCREEN_HOME) {
+        if (old_focus >= 0 && old_focus < 3 && old_focus != s_focus) {
+            paint_home_edge(old_focus, false);
+        }
+        if (s_focus >= 0 && s_focus < 3) {
+            paint_home_edge(s_focus, true);
+        }
+        return;
+    }
+    if (s_screen == PORTULA_SCREEN_DIAG) {
+        return;
+    }
+    int rows = list_rows_now();
+    int old_first = list_first(old_focus);
+    int now_first = list_first(s_focus);
+    if (old_first != now_first) {
+        for (int slot = 0; slot < 4; slot++) {
+            paint_list_index(snap, now_first + slot, rows, now_first);
+        }
+        return;
+    }
+    paint_list_index(snap, old_focus, rows, now_first);
+    paint_list_index(snap, s_focus, rows, now_first);
+}
+
 static bool needs_full(const portula_snapshot_t *snap, portula_screen_t was, int focus, bool captured)
 {
     if (!s_painted || was != s_screen || focus != s_focus || captured != s_captured) {
@@ -421,11 +535,6 @@ static bool needs_full(const portula_snapshot_t *snap, portula_screen_t was, int
     }
     if (snap->pairing != s_shown.pairing || snap->pairing_code != s_shown.pairing_code) {
         return true;
-    }
-    if (s_screen != PORTULA_SCREEN_HOME) {
-        return snap->discovering != s_shown.discovering || strcmp(snap->label, s_shown.label) != 0 ||
-               snap->link != s_shown.link || snap->peer_gen != s_shown.peer_gen ||
-               snap->backlight != s_shown.backlight;
     }
     return false;
 }
@@ -444,11 +553,23 @@ static void paint_changes(const portula_snapshot_t *snap)
         return;
     }
     if (s_screen == PORTULA_SCREEN_DIAG) {
-        paint_diag();
+        paint_diag_lines();
         s_shown = *snap;
         return;
     }
     if (s_screen != PORTULA_SCREEN_HOME) {
+        if (snap->link != s_shown.link || snap->battery_known != s_shown.battery_known ||
+            snap->battery_step != s_shown.battery_step || snap->jack != s_shown.jack) {
+            paint_status(snap);
+        }
+        if (s_screen == PORTULA_SCREEN_SETTINGS && snap->backlight != s_shown.backlight) {
+            paint_list_index(snap, 0, list_rows_now(), list_first(s_focus));
+        }
+        if (s_screen == PORTULA_SCREEN_DEVICES &&
+            (snap->discovering != s_shown.discovering || snap->peer_gen != s_shown.peer_gen)) {
+            paint_list_slots(snap, list_rows_now());
+        }
+        s_shown = *snap;
         return;
     }
     if (snap->link != s_shown.link || snap->battery_known != s_shown.battery_known ||
@@ -495,8 +616,19 @@ static void ui_task(void *arg)
             int focus = s_focus;
             bool captured = s_captured;
             apply_action(action);
-            if (before != s_screen || focus != s_focus || captured != s_captured) {
+            if (before != s_screen) {
                 s_painted = false;
+            } else if (s_painted && (focus != s_focus || captured != s_captured)) {
+                /* A key moves the focus. Repaint that edge, not the whole body (P-0061). */
+                portula_snapshot_t live;
+                portula_bridge_copy_snapshot(&live);
+                if (captured != s_captured) {
+                    s_pair_keys = live.pairing;
+                    paint_soft_keys();
+                }
+                if (focus != s_focus) {
+                    paint_focus_move(&live, focus);
+                }
             }
         }
 
