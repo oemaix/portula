@@ -19,8 +19,10 @@
  * The V2.2 schematic is the kit pin map. Figure 7 labels the bit clock
  * and the I2C pair twice. This pass scans both, lets the codec drive
  * the bit clock while the ESP32 drives only MCLK on GPIO0, then counts
- * edges on GPIO35 while BCLK is GPIO27 and LRCK is GPIO25. It does not
- * clock GPIO5. A log from here does not close D-0017.
+ * edges on GPIO35 while BCLK is GPIO27 and LRCK is GPIO25. Register 43
+ * is written while register 2 is still held. Register 2 is released
+ * only after register 3 and register 14 read back. It does not clock
+ * GPIO5. A log from here does not close D-0017.
  */
 
 #include "portula_a1s_pin_probe.h"
@@ -288,26 +290,62 @@ static void close_asdout_clocks(i2s_chan_handle_t rx)
     release_clock_pins(GPIO_NUM_27);
 }
 
+/* Register 43 while register 2 is still the hold value. The default
+ * leaves the ADC word clock on a pin this package does not have (P-0077). */
+static void share_lrck(i2c_master_dev_handle_t codec)
+{
+    if (reg_write(codec, 0x2B, portula_es8388_same_lrck()) != ESP_OK) {
+        ESP_LOGE(TAG, "same lrck write failed");
+    }
+    read_back(codec, 0x2B, portula_es8388_same_lrck());
+}
+
 /* Reg 16 and 17 default to 0xC0, which is -96 dB. Reg 15 bit 5 ramps that
  * change by 0.5 dB per 4 LRCK, so a written 0x00 stays silent until LRCK
  * has run. Reg 14 defaults to both high-pass filters on, and a quiet input
- * is then an all-zero code. An all-zero code holds ASDOUT low. */
-static void prepare_asdout_level(i2c_master_dev_handle_t codec)
+ * is then an all-zero code. An all-zero code holds ASDOUT low. Register 2
+ * stays at the hold value until register 3 and 14 read back. Releasing it
+ * earlier, or leaving it held, keeps GPIO35 low (P-0065, P-0082). */
+static void arm_asdout(i2c_master_dev_handle_t codec)
 {
-    if (reg_write(codec, 0x0F, 0x00) != ESP_OK) {
-        ESP_LOGE(TAG, "asdout ramp write failed");
+    bool levels_ok = false;
+
+    for (int attempt = 0; attempt < 3 && !levels_ok; attempt++) {
+        uint8_t r03 = 0xFF;
+        uint8_t r0e = 0xFF;
+
+        if (attempt != 0) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+        if (reg_write(codec, 0x03, portula_es8388_adc_power()) != ESP_OK ||
+            reg_write(codec, 0x0B, 0x00) != ESP_OK || reg_write(codec, 0x0E, 0x00) != ESP_OK ||
+            reg_write(codec, 0x0F, portula_adc_ctrl(false)) != ESP_OK || reg_write(codec, 0x10, 0x00) != ESP_OK ||
+            reg_write(codec, 0x11, 0x00) != ESP_OK) {
+            ESP_LOGE(TAG, "asdout level write failed");
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+        if (reg_read(codec, 0x03, &r03) == ESP_OK && reg_read(codec, 0x0E, &r0e) == ESP_OK &&
+            portula_es8388_levels_ready(r03, r0e)) {
+            levels_ok = true;
+        }
     }
-    read_back(codec, 0x0F, 0x00);
-    if (reg_write(codec, 0x0E, 0x00) != ESP_OK) {
-        ESP_LOGE(TAG, "asdout high-pass write failed");
-    }
+    read_back(codec, 0x03, portula_es8388_adc_power());
     read_back(codec, 0x0E, 0x00);
-    if (reg_write(codec, 0x10, 0x00) != ESP_OK || reg_write(codec, 0x11, 0x00) != ESP_OK) {
-        ESP_LOGE(TAG, "asdout volume write failed");
-    }
+    read_back(codec, 0x0F, portula_adc_ctrl(false));
     read_back(codec, 0x10, 0x00);
     read_back(codec, 0x11, 0x00);
-    ESP_LOGI(TAG, "soft ramp off, high-pass off, ADC volume 0 dB");
+    if (!levels_ok) {
+        ESP_LOGW(TAG, "adc digital stays held");
+        return;
+    }
+    /* Bit 7 stays clear. 0xC5 stalls this bus (P-0076). */
+    if (reg_write(codec, 0x02, portula_es8388_dig_run()) != ESP_OK) {
+        ESP_LOGW(TAG, "adc digital release missed");
+        return;
+    }
+    read_back(codec, 0x02, portula_es8388_dig_run());
+    vTaskDelay(pdMS_TO_TICKS(20));
+    ESP_LOGI(TAG, "soft ramp off, high-pass off, ADC volume 0 dB, digital running");
 }
 
 static clock_stat_t capture_asdout(i2c_master_dev_handle_t codec, i2s_chan_handle_t rx, const char *name)
@@ -592,11 +630,12 @@ static void clock_candidates(void)
     read_back(codec, 0x0B, 0x00);
     read_back(codec, 0x0F, portula_adc_ctrl(false));
     listen_master(codec);
+    share_lrck(codec);
     ESP_LOGI(TAG, "ASDOUT edges start in 8 s. A tone into J1 is optional");
     vTaskDelay(pdMS_TO_TICKS(8000));
     i2s_chan_handle_t rx = open_asdout_clocks();
     if (rx != NULL) {
-        prepare_asdout_level(codec);
+        arm_asdout(codec);
     }
     select_input(codec, 0x00, "LINPUT1/RINPUT1");
     in1 = capture_asdout(codec, rx, "LINPUT1");
