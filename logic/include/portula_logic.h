@@ -122,7 +122,17 @@ typedef enum {
     PORTULA_NAV_INQUIRY,
     PORTULA_NAV_CONNECT,
     PORTULA_NAV_DISCONNECT,
+    PORTULA_NAV_FORGET,
+    PORTULA_NAV_CLEAR,
 } portula_nav_cmd_t;
+
+typedef enum {
+    PORTULA_DEV_NONE = 0,
+    PORTULA_DEV_SEARCH,
+    PORTULA_DEV_PEER,
+    PORTULA_DEV_FORGET,
+    PORTULA_DEV_CLEAR,
+} portula_dev_row_t;
 
 typedef struct {
     portula_screen_t screen;
@@ -244,6 +254,10 @@ bool portula_encoder_stop_result(bool task_alive, bool *stop_flag);
 int portula_peer_remember(portula_peer_store_t *store, const uint8_t addr[6], const char *name, int8_t rssi, bool rssi_known);
 bool portula_peer_known(const portula_peer_store_t *store, const uint8_t addr[6]);
 const char *portula_peer_name(const portula_peer_store_t *store, const uint8_t addr[6]);
+bool portula_peer_forget(portula_peer_store_t *store, const uint8_t addr[6]);
+void portula_peer_clear(portula_peer_store_t *store);
+
+int portula_device_row(int index, int peer_count);
 
 void portula_meter_from_pcm(const int16_t *stereo, int frames, uint8_t bins[PORTULA_METER_BINS], bool *clip);
 void portula_downmix(const int16_t *stereo, int16_t *mono, int frames);
@@ -268,8 +282,11 @@ portula_media_step_t portula_media_fail_later(portula_media_t *media, bool have_
 portula_media_step_t portula_media_poll(portula_media_t *media, bool have_link, bool audio, int64_t now);
 portula_media_step_t portula_media_on_ack(portula_media_t *media, bool have_link, bool audio, uint8_t cmd, uint8_t status, int64_t now);
 
+#define PORTULA_SBC_AIR_BITPOOL 35
+
 void portula_sbc_local_caps(portula_sbc_caps_t *caps);
 void portula_sbc_choose(portula_sbc_choice_t *out, bool is_sbc, uint8_t samp_freq, uint8_t ch_mode, uint8_t block_len, uint8_t num_subbands, uint8_t alloc_mthd, uint8_t max_bitpool);
+uint8_t portula_sbc_air_bitpool(uint8_t min_pool, uint8_t max_pool);
 uint32_t portula_rate_from_sbc(bool is_sbc, uint8_t samp_freq);
 int portula_sbc_blocks(uint8_t mask);
 
@@ -278,6 +295,10 @@ uint8_t portula_gain_clamp(uint8_t step);
 uint8_t portula_pga_reg(uint8_t step);
 uint8_t portula_adc_ctrl(bool muted);
 uint8_t portula_es8388_adc_power(void);
+uint8_t portula_es8388_dig_hold(void);
+uint8_t portula_es8388_dig_run(void);
+uint8_t portula_es8388_same_lrck(void);
+bool portula_es8388_levels_ready(uint8_t reg3, uint8_t reg14);
 bool portula_rate_ok(uint32_t hz);
 int portula_es8388_writes(uint8_t gain, bool muted, portula_codec_write_t *out, int cap);
 

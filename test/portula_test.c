@@ -145,6 +145,16 @@ static void test_peers(void)
     CHECK(portula_peer_remember(&store, addr, "", 0, false) == 1);
     CHECK(strcmp(store.item[0].name, "Sink") == 0);
     CHECK(store.item[0].rssi == -50);
+    uint8_t other[6] = {0x10, 0x20, 0x30, 0x40, 0x50, 0x61};
+    CHECK(portula_peer_remember(&store, other, "Other", 0, false) == 2);
+    CHECK(portula_peer_forget(&store, addr));
+    CHECK(store.count == 1);
+    CHECK(strcmp(store.item[0].name, "Other") == 0);
+    CHECK(!portula_peer_forget(&store, addr));
+    portula_peer_clear(&store);
+    CHECK(store.count == 0);
+    addr[5] = 0x60;
+    CHECK(portula_peer_remember(&store, addr, "Sink", -50, true) == 2);
 
     {
         int bad = 0;
@@ -251,7 +261,12 @@ static void test_navigation(void)
 
     CHECK(portula_nav_rows(PORTULA_SCREEN_HOME, 0) == 3);
     CHECK(portula_nav_rows(PORTULA_SCREEN_MENU, 0) == 2);
-    CHECK(portula_nav_rows(PORTULA_SCREEN_DEVICES, 3) == 4);
+    CHECK(portula_nav_rows(PORTULA_SCREEN_DEVICES, 0) == 1);
+    CHECK(portula_nav_rows(PORTULA_SCREEN_DEVICES, 3) == 6);
+    CHECK(portula_device_row(0, 3) == PORTULA_DEV_SEARCH);
+    CHECK(portula_device_row(2, 3) == PORTULA_DEV_PEER);
+    CHECK(portula_device_row(4, 3) == PORTULA_DEV_FORGET);
+    CHECK(portula_device_row(5, 3) == PORTULA_DEV_CLEAR);
     CHECK(portula_nav_rows(PORTULA_SCREEN_DIAG, 0) == 0);
 
     portula_nav_apply(&nav, PORTULA_ACTION_NEXT, false, 0, false);
@@ -310,6 +325,22 @@ static void test_navigation(void)
     portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 2, true);
     CHECK(nav.cmd == PORTULA_NAV_DISCONNECT && nav.peer_index == 0);
     nav.focus = 5;
+    portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 2, false);
+    CHECK(nav.cmd == PORTULA_NAV_NONE);
+
+    nav.screen = PORTULA_SCREEN_DEVICES;
+    nav.focus = 1;
+    nav.peer_index = -1;
+    portula_nav_apply(&nav, PORTULA_ACTION_NEXT, false, 2, false);
+    CHECK(nav.focus == 2 && nav.peer_index == 1);
+    nav.focus = 3;
+    portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 2, false);
+    CHECK(nav.cmd == PORTULA_NAV_FORGET && nav.peer_index == 1);
+    nav.focus = 4;
+    portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 2, false);
+    CHECK(nav.cmd == PORTULA_NAV_CLEAR);
+    nav.focus = 3;
+    nav.peer_index = -1;
     portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 2, false);
     CHECK(nav.cmd == PORTULA_NAV_NONE);
 
@@ -458,13 +489,13 @@ static void test_sbc_and_codec(void)
     portula_sbc_local_caps(&caps);
     CHECK(caps.seid == 0);
     CHECK(caps.samp_freq == (PORTULA_SBC_SF_44 | PORTULA_SBC_SF_48));
-    CHECK(caps.ch_mode == (PORTULA_SBC_CH_STEREO | PORTULA_SBC_CH_JOINT));
+    CHECK(caps.ch_mode == (PORTULA_SBC_CH_MONO | PORTULA_SBC_CH_DUAL | PORTULA_SBC_CH_STEREO | PORTULA_SBC_CH_JOINT));
     CHECK((caps.block_len & PORTULA_SBC_BLK_16) != 0);
     CHECK((caps.block_len & PORTULA_SBC_BLK_4) != 0);
-    CHECK(caps.num_subbands == PORTULA_SBC_SUB_8);
-    CHECK(caps.alloc_mthd == PORTULA_SBC_ALLOC_LOUD);
+    CHECK(caps.num_subbands == (PORTULA_SBC_SUB_4 | PORTULA_SBC_SUB_8));
+    CHECK(caps.alloc_mthd == (PORTULA_SBC_ALLOC_SNR | PORTULA_SBC_ALLOC_LOUD));
     CHECK(caps.min_bitpool == 2);
-    CHECK(caps.max_bitpool == 35);
+    CHECK(caps.max_bitpool == 53);
 
     CHECK(portula_rate_from_sbc(false, PORTULA_SBC_SF_48) == 44100);
     CHECK(portula_rate_from_sbc(true, PORTULA_SBC_SF_48) == 48000);
@@ -493,6 +524,10 @@ static void test_sbc_and_codec(void)
     CHECK(choice.subbands == 4);
     CHECK(choice.alloc == PORTULA_SBC_SNR);
     CHECK(choice.bitpool == 35);
+    CHECK(portula_sbc_air_bitpool(2, 53) == PORTULA_SBC_AIR_BITPOOL);
+    CHECK(portula_sbc_air_bitpool(2, 32) == 32);
+    CHECK(portula_sbc_air_bitpool(40, 53) == 40);
+    CHECK(portula_sbc_air_bitpool(0, 0) == PORTULA_SBC_AIR_BITPOOL);
     portula_sbc_choose(&choice, true, PORTULA_SBC_SF_44, PORTULA_SBC_CH_DUAL,
                        PORTULA_SBC_BLK_4, PORTULA_SBC_SUB_8, PORTULA_SBC_ALLOC_LOUD | PORTULA_SBC_ALLOC_SNR, 53);
     CHECK(choice.channel == PORTULA_SBC_MODE_DUAL);
@@ -509,9 +544,16 @@ static void test_sbc_and_codec(void)
     CHECK(portula_pga_reg(0) == 0x00);
     CHECK(portula_pga_reg(8) == 0x88);
     CHECK(portula_pga_reg(30) == 0x88);
-    CHECK(portula_adc_ctrl(false) == 0x30);
-    CHECK(portula_adc_ctrl(true) == 0x34);
+    CHECK(portula_adc_ctrl(false) == 0x00);
+    CHECK(portula_adc_ctrl(true) == 0x04);
     CHECK(portula_es8388_adc_power() == 0x00);
+    CHECK(portula_es8388_dig_hold() == 0xF3);
+    CHECK(portula_es8388_dig_run() == 0x55);
+    CHECK(portula_es8388_same_lrck() == 0x80);
+    CHECK(portula_es8388_levels_ready(0x00, 0x00));
+    CHECK(!portula_es8388_levels_ready(0xFC, 0x30));
+    CHECK(!portula_es8388_levels_ready(0x00, 0x30));
+    CHECK(!portula_es8388_levels_ready(0xFC, 0x00));
     CHECK(portula_rate_ok(44100));
     CHECK(portula_rate_ok(48000));
     CHECK(!portula_rate_ok(16000));
@@ -523,6 +565,9 @@ static void test_sbc_and_codec(void)
     CHECK(seq[0].reg == 0x00 && seq[0].val == 0x80 && seq[0].delay_ms == 5);
     CHECK(seq[1].reg == 0x00 && seq[1].val == 0x17 && seq[1].delay_ms == 50);
     for (int i = 0; i < n; i++) {
+        if (seq[i].reg == 0x02) {
+            CHECK(seq[i].val == portula_es8388_dig_hold());
+        }
         if (seq[i].reg == 0x04) {
             dac = seq[i].val;
         }
@@ -539,7 +584,7 @@ static void test_sbc_and_codec(void)
             CHECK(seq[i].val == 0x44);
         }
         if (seq[i].reg == 0x0F) {
-            CHECK(seq[i].val == 0x34);
+            CHECK(seq[i].val == 0x04);
         }
         if (seq[i].reg == 0x0C) {
             CHECK(seq[i].val == 0x0C);
@@ -554,7 +599,7 @@ static void test_sbc_and_codec(void)
     CHECK(adc_power == 0);
     n = portula_es8388_writes(4, false, seq, 16);
     CHECK(n == 16);
-    CHECK(seq[15].reg == 0x0F && seq[15].val == 0x30);
+    CHECK(seq[15].reg == 0x0F && seq[15].val == 0x00);
 }
 
 static void test_panel_and_font(void)

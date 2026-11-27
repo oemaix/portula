@@ -37,3 +37,6 @@ void portula_codec_set_rate(uint32_t sample_hz);
 
 /* One I2S read. Times out so the encoder task can see its stop flag. */
 esp_err_t portula_codec_read(void *pcm, size_t bytes, size_t *got);
+
+/* Drop samples already sitting in the DMA. The next read then blocks on the codec clock. */
+void portula_codec_drain(void);

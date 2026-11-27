@@ -398,4 +398,106 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not treat a still GPIO35 as a missing ASDOUT pin while the ADC digital volume is at −96 dB or both high-pass filters are on.
-- **Why:** Registers 16 and 17 default to `0xC0`, −96 dB. Register 15 bit 5 ramps a new value by 0.5 dB per 4 LRCK, so the written `0x00` does not apply until LRCK has run. Register 14 defaults to both high-pass filters on, and a quiet input is then an all-zero code. An all-zero code holds ASDOUT low. The LINPUT1 count of 0 edges on GPIO35 was taken in that state ([hardware](hardware.md)). TRI was clear in the `0x02` readback, and ADCMute was clear in the `0x20` readback.
+- **Why:** Registers 16 and 17 default to `0xC0`, −96 dB. Register 15 bit 5 ramps a new value by 0.5 dB per 4 LRCK, so the written `0x00` does not apply until LRCK has run. Register 14 defaults to both high-pass filters on, and a quiet input is then an all-zero code. An all-zero code holds ASDOUT low. The LINPUT1 count of 0 edges on GPIO35 was taken in that state ([hardware](hardware.md)). TRI was clear in the `0x02` readback, and ADCMute was clear in the `0x20` readback. The product image writes 0 dB again after LRCK and the ADC are up, with the ramp off, and writes register 14 as `0x00`. With the M5GO Bottom removed, the Soundwear link logged `pcm peak 0` for the first 100 frames (`2c:41:a1:21:cf:e5`). A constant code through the default high-pass is that zero, and it holds ASDOUT low. Pulsing register 2 to release the serial port stalls the control bus ([P-0076](#p-0076-adc-digital-reset)).
+
+### P-0066 Headset confirm
+
+- **Status:** Open
+- **Avoid:** Do not wait for a second Yes before answering SSP confirm for the sink the listener already activated. Do not leave AVCTP unregistered. Do not treat a headset as a device that types a passcode. Do not keep a failed bond and call the device list a pair.
+- **Why:** QC Ultra and QC35 have no digit key. The stack still sends confirm for the selected address. Holding that reply ends the ACL (`0x05` or `0x13`) and the A2DP open fails with status 3. The QC35 then opens PSM 23, decimal, which is AVCTP `0x17`. An image that never initializes AVRCP rejects that PSM. The activated row is the accept. Any other address is still rejected. A legacy PIN and a passkey stay rejected ([P-0025](#p-0025-pairing-needs-the-screen)). Forget and Clear all drop the list entry and the bond.
+
+### P-0067 SBC bitpool
+
+- **Status:** Open
+- **Avoid:** Do not advertise an SBC maximum bitpool below 53. Do not drop a channel mode, a subband count, or an allocation method the encoder can use.
+- **Why:** With the external codec, a peer set-configuration whose maximum bitpool is above the local cap is rejected (`A2D_NS_MAX_BITPOOL`). The same check rejects a subband count or an allocation method that was left out. The endpoint that must work is bitpool 2–53, both rates, every channel mode, every block length, 4 and 8 subbands, and both allocation methods. The QC35 capture after that wider cap still ended as status 3, then `rcb[0].lidx=3`, then ACL `0x13`. That line is not the bitpool check. The later debug capture showed the truncated discover ([P-0069](#p-0069-discover-window)).
+
+### P-0068 A2DP open reason
+
+- **Status:** Resolved
+- **Avoid:** Do not treat `BTA_AV_OPEN_EVT::FAILED status: 3` as the signaling reason.
+- **Why:** Status 3 is `BTA_AV_FAIL_STREAM`. The 2026-11-28 debug capture reached `bta_av_open_failed` after `bta_av_co_audio_getconfig` reported `codec_type:2` on `seid:3`, with `num_seps:1`. Codec type 2 is AAC. The headset was already authenticated (`sec_flags:0xbe`, no new confirm). The discover window had kept only that first sink ([P-0069](#p-0069-discover-window)). BTM, L2CAP, SDP, AVDT, the AV application, and BTC are back at warning.
+
+### P-0069 Discover window
+
+- **Status:** Open
+- **Avoid:** Do not leave `BT_A2DP_SEP_NUM_MAX` at 1. Do not register AAC to get past that slot.
+- **Why:** `AVDT_NUM_SEPS` is that count, and the discover response is cut to it. The QC35 lists an AAC sink first (`seid` 3, codec type 2, SCMS-T `02 02 00`). One slot drops the SBC sink behind it. `bta_av_co_audio_peer_supports_codec` then fails and the open ends as status 3. The source still registers one SBC endpoint. The window is 3, the top of the Kconfig range. AAC stays off ([P-0004](#p-0004-sbc-first)). The warning-level capture after that window still ended as status 3 for `2c:41:a1:c7:9f:e1`.
+
+### P-0070 Air bitpool
+
+- **Status:** Open
+- **Avoid:** Do not encode at bitpool 53 because the peer allows it. Do not leave the CPU at 160 MHz for this stream. Do not encode a full I2S backlog before the sample clock. Do not pin that encoder above the panel task.
+- **Why:** The Soundwear opened (`a2dp up`, address `2c:41:a1:21:cf:e5`) with sink caps bitpool 2–53. The first image encoded at 53 and the tx queue reported overflow 28. The next image logged `sbc air 44100 Hz bitpool 35 of 53` and still hit `l2cab is_cong_cback_context`. The watchdog then found CPU 0 in `BTU_TASK`, and on the next expiry in the `sbc` task inside `EncPacking`. That image was at 160 MHz, and the encoder shared CPU 0 with the Bluetooth task without waiting. The advertised range stays 2–53 ([P-0067](#p-0067-sbc-bitpool)). The frame on the air stays 35 when that value sits inside the peer range. The CPU is 240 MHz. A tick delay cannot pace a 2.9 ms frame while `CONFIG_FREERTOS_HZ` is 100. Putting the encoder on CPU 1 above the panel cleared the watchdog and flashed the panel ([P-0071](#p-0071-tx-queue)). The next image put it back on CPU 0. The I2S read then stopped yielding once the DMA stayed full ([P-0073](#p-0073-idle-yield)).
+
+### P-0071 Tx queue
+
+- **Status:** Open
+- **Avoid:** Do not run the SBC encoder above the panel task. Do not call `esp_a2d_source_audio_data_send` again on the next tick when that send was rejected.
+- **Why:** The 240 MHz image pinned the encoder to CPU 1 at priority 5. The panel task is on CPU 1 at priority 3. The Soundwear logged `sbc air 44100 Hz bitpool 35 of 53` and about 10 s later only `audio tx queue overflow: 28`, once per 10 ms. That period is one tick of backoff after a rejected send. The panel redraw ran under the encoder, and the screen flashed. That image moved the encoder back to CPU 0. A rejected frame is dropped. If the rejects continue, the stream is suspended and started again, up to three times on one link, so the stack queue is flushed. The histogram redraw was a second flash while the link was up ([P-0072](#p-0072-frame-clock)). The encoder is on CPU 1 again, below the panel ([P-0073](#p-0073-idle-yield)).
+
+### P-0072 Frame clock
+
+- **Status:** Open
+- **Avoid:** Do not pace an SBC frame with `esp_timer` while `CONFIG_FREERTOS_HZ` is 100. Do not redraw the home screen from the input meter while audio is running.
+- **Why:** The Soundwear stayed up (`sbc air 44100 Hz bitpool 35 of 53`, address `2c:41:a1:21:cf:e5`) and the audio was a steady "si..si" with or without a signal on the line input. The frame is 2.9 ms. The timer wait gives up after 20 ms, which is two ticks, so each short frame was followed by a gap. The headset then stopped the stream (`bta_av_str_stopped`), entered sniff, and dropped the ACL with HCI `0x13`. The same capture flashed the screen for the whole link because the home paint redrew the histogram whenever the meter changed. The encoder discards the DMA backlog once and blocks in the I2S read when that read has to wait. The histogram is not computed and not drawn. A full DMA makes that read return immediately ([P-0073](#p-0073-idle-yield)).
+
+### P-0073 Idle yield
+
+- **Status:** Open
+- **Avoid:** Do not keep the SBC encoder on CPU 0 when `i2s_channel_read` returns immediately. Do not yield that path with `vTaskDelay(1)` while `CONFIG_FREERTOS_HZ` is 100.
+- **Why:** After the I2S clock, the Soundwear still played strangely (`sbc air 44100 Hz bitpool 35 of 53 blocks 16 sub 8`, address `2c:41:a1:21:cf:e5`). About 21 s later the watchdog named IDLE0. CPU 0 was `BTU_TASK` in `bta_av_proc_stream_evt`, reached from `avdt_scb_chk_snd_pkt` and `bta_av_data_path`. CPU 1 was IDLE1. There was no tx-queue line. The DMA already held the next frame, so the read did not block, the encoder never yielded, and each write confirmation posted the next send. The tick is 1 ms. The encoder runs on CPU 1 at priority 2, below the panel. A one-tick wait on that path is shorter than the frame and fills the tx queue ([P-0074](#p-0074-frame-period)).
+
+### P-0074 Frame period
+
+- **Status:** Open
+- **Avoid:** Do not send the next SBC frame before one sample period has elapsed. Do not treat `vTaskDelay(1)` at 1 ms as that period.
+- **Why:** The 1 ms image reached `sbc air 44100 Hz bitpool 35 of 53 blocks 16 sub 8` for `2c:41:a1:21:cf:e5`, then `audio tx queue overflow: 28` about 300 ms later. The encoder logged `tx queue full, suspend stream` and the bridge logged `restart a2dp stream` three times. The fourth suspend did not restart, and the link entered sniff. `bta_av_data_path` stops writing once L2CAP already holds its queue limit, and a send from the uncongest callback can leave that packet on the link queue. Frames faster than the sample period reach that limit, and a rejected enqueue does not kick the stack again. The encoder records the start of each frame and does not start the next send until the sample period has elapsed. A blocking I2S read already spends that time. The leftover is a tick delay plus a short spin.
+
+### P-0075 Uncongest send
+
+- **Status:** Open
+- **Avoid:** Do not return from the L2CAP uncongest callback while a buffer it queued is still sitting on the link.
+- **Why:** With the M5GO Bottom off, the Soundwear at `2c:41:a1:21:cf:e5` opened as master (`role:0`). About 1 s after `sbc air 44100 Hz bitpool 35 of 53` the log filled with `l2cab is_cong_cback_context`. The headset then stopped the stream (`bta_av_str_stopped`), entered sniff, and dropped the ACL with HCI `0x13`. The next link was slave (`role:1`) and stayed up about 83 s, then `audio tx queue overflow: 28` and three suspend/restart cycles, then sniff. `avdt_scb_chk_snd_pkt` sends from inside that callback. `l2c_link_check_send_pkts` appends the buffer and returns while `is_cong_cback_context` is set. The streaming path posts the callback and then serves the link queue with the flag clear ([P-0080](#p-0080-uncongest-defer)). The error line stays for a send that still runs while the flag is set. [P-0079](#p-0079-uncongest-log) had removed the line and is resolved.
+
+### P-0076 ADC digital reset
+
+- **Status:** Open
+- **Avoid:** Do not set ES8388 register 2 bit 7 while the control bus is still in use.
+- **Why:** The image after `pcm peak 0` wrote register 2 as `0xC5` once the I2S clocks were running, then `0x45` two milliseconds later. The first write returned. The next write hit `I2C hardware timeout detected`. The driver's bus clear logged `GPIO 21 is not usable` and `GPIO 22 is not usable` because those pins were already the I2C bus. The open then failed (`ES8388 arm failed`, `line input is not running`). The Soundwear still reached `sbc air 44100 Hz bitpool 35 of 53` and about 6 s later stopped the stream (`bta_av_str_stopped`, sniff, HCI `0x13`). The open no longer writes `0xC5`. The ADC digital block stays in reset until the clocks run, then register 2 is written with bit 7 clear ([P-0077](#p-0077-same-lrck)). Register 14 is written `0x00` after the clocks ([P-0065](#p-0065-asdout-level)).
+
+### P-0077 Same LRCK
+
+- **Status:** Open
+- **Avoid:** Do not leave ES8388 register 43 at its default. Do not release the ADC digital block before MCLK and LRCK are running.
+- **Why:** Register 43 defaults to separate ADC and DAC word clocks. The package has one LRCK pin. The recording sequence holds register 2 at `0xF3` while the other registers are written, then writes register 43 as `0x80` and register 2 as `0x55` once the clocks exist. The image that logged `es8388 02=45 03=00 0b=02 0e=00 0f=00 10=00` and `pcm peak 0` had released the digital block in the table, before those clocks, and had never written register 43. `0b=02` is that register's default, and TRI, bit 2, is clear in it. With a source on the microphone jack the first 100 frames were still exact zero, and `audio tx queue overflow: 28` started in the same 300 ms. The table now writes `0xF3`. Register 43 is written before the clocks. The image that then wrote `0x55` and, 20 ms later, the level registers logged `ES8388 arm failed` with no I2C timeout line and closed the codec (`line input is not running`). The level registers are written while the block is still held, the release `0x55` is the last write, and a missed write leaves the clocks running.
+
+### P-0078 Tx queue drop
+
+- **Status:** Open
+- **Avoid:** Do not reject an A2DP source frame once the tx queue is past 27. Do not suspend the stream for that reject.
+- **Why:** The Soundwear played the microphone jack (`pcm peak` 1812, then 2942, 28709, and 6884, address `2c:41:a1:21:cf:e5`). About 121 s after `sbc air 44100 Hz bitpool 35 of 53` the log filled with `audio tx queue overflow: 28`. The encoder logged `tx queue full, suspend stream` and the bridge logged `restart a2dp stream` three times. The fourth suspend did not restart, and the link entered sniff. `btc_a2dp_source_enqueue_audio_frame` returns without `bta_av_ci_src_data_ready` once the queue is past 27. A write confirm clears congestion and reads one queued frame. While every later frame is rejected, that confirm is not followed by another signal, and the queue stays full. The enqueue path drops the oldest frame, keeps the newest, and still signals data ready. The stream is not suspended for that queue. The suspend log is a send that failed for another reason.
+
+### P-0079 Uncongest log
+
+- **Status:** Resolved
+- **Avoid:** Do not silence `l2cab is_cong_cback_context` once the send no longer runs inside that callback.
+- **Why:** `idf.py monitor` resets the Core (`rst:0x1 (POWERON_RESET)`). The stored bond is still there (`connect 2c:41:a1:21:cf:e5 bonded 1`). The ACL and A2DP come up as master (`role:0`), then `sbc air 44100 Hz bitpool 35 of 53` and `pcm peak 2897`. About 0.5 s later the log fills with `l2cab is_cong_cback_context`, in a burst and then about twenty lines every second. Each line is the early return after the buffer is already on the link queue. One image removed the line. The frame still stayed on the hold queue, and the headset still played the burst ([P-0080](#p-0080-uncongest-defer)). The callback is posted, so that return is not the streaming path. The error line is restored. A later hit means a send still ran inside the callback ([P-0081](#p-0081-uncongest-post)).
+
+### P-0080 Uncongest defer
+
+- **Status:** Open
+- **Avoid:** Do not call the A2DP uncongest callback inside `l2cu_check_channel_congestion`. Do not silence `l2cab is_cong_cback_context`.
+- **Why:** On the master link (`role:0`, Soundwear `2c:41:a1:21:cf:e5`) `avdt_scb_chk_snd_pkt` sends from that callback. `l2c_link_check_send_pkts` returns while `is_cong_cback_context` is set, so the frame stays on the hold queue. AVDT still reports the write confirm, and the next frame is pulled. The frames leave together when the controller window opens. The Soundwear sounds worse on that link. After the headset restarts, the Core is slave (`role:1`), that callback is not on the send path, and the sound improves. Silencing the error line does not change the path. The uncongest callback is posted to the Bluetooth task and runs after the L2CAP call returns. A failed post retries ([P-0081](#p-0081-uncongest-post)). The bench has not heard this image on a cold-start master link. The first deferred image, on a slave link (`role:1`), logged `audio tx queue drop 1` about 128 ms after `sbc air` and then one drop every frame. The ACL ended with HCI `0x08`. The callback had been skipped while the hold queue was still above half, so AVDT stayed congested. The callback is delivered in that case as well. A failed post does not mark the channel congested again: that makes `L2CA_DataWrite` free the frame.
+
+### P-0081 Uncongest post
+
+- **Status:** Open
+- **Avoid:** Do not run the L2CAP uncongest callback inline when posting it to the Bluetooth task fails. Do not block that task to wait for a free queue slot.
+- **Why:** The first posted callback still ran inline when `osi_thread_post` failed. That is the send `l2c_link_check_send_pkts` returns from while `is_cong_cback_context` is set, so the frame stays on the hold queue and leaves in a burst. A failed post leaves the channel marked clear and retries the post from the next send and from a 20 ms alarm. Marking it congested again makes `L2CA_DataWrite` free the frame. The callback runs with the flag clear. Skipping it while the hold queue is still above half leaves AVDT congested, and the tx queue then drops every frame until the supervision timeout ([P-0080](#p-0080-uncongest-defer)). The bench has not heard this image on a cold-start master link.
+
+### P-0082 Level retry
+
+- **Status:** Open
+- **Avoid:** Do not release ES8388 register 2 while register 3 still reads `0xFC` or register 14 still reads `0x30`.
+- **Why:** After the clocks were up, the write of register 3 as `0x00` returned `ESP_ERR_INVALID_RESPONSE` (`I2C transaction timeout detected`). The following level writes were skipped. The readback was `03=fc 0e=30`, then register 2 was released (`es8388 run 02=55`). `0xFC` is the ADC analog still down. `0x30` is both high-pass filters still on. The first 100 frames logged `pcm peak 1` (`2c:41:a1:21:cf:e5`). The level writes are tried again until register 3 and register 14 read back, and only then is register 2 released.

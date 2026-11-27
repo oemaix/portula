@@ -81,3 +81,5 @@ void portula_bridge_level_step(int delta);
 void portula_bridge_mute_toggle(void);
 void portula_bridge_cycle_backlight(void);
 void portula_bridge_pairing_reply(bool accept);
+void portula_bridge_forget(const uint8_t addr[6]);
+void portula_bridge_clear_devices(void);

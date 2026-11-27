@@ -13,6 +13,13 @@
 CONFIG_IDF_TARGET="esp32"
 # CONFIG_PORTULA_A1S_PIN_PROBE is not set
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+# SBC on this chip shares the radio. 160 MHz leaves the encoder and
+# BTU_TASK on one core long enough to starve idle (P-0070).
+# CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160 is not set
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=240
+# A 10 ms tick turns a one-tick yield into a gap in a 2.9 ms SBC frame (P-0073).
+CONFIG_FREERTOS_HZ=1000
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 
 CONFIG_BT_ENABLED=y
@@ -21,6 +28,9 @@ CONFIG_BT_CLASSIC_ENABLED=y
 CONFIG_BTDM_CTRL_MODE_BR_EDR_ONLY=y
 CONFIG_BT_A2DP_ENABLE=y
 CONFIG_BT_A2DP_USE_EXTERNAL_CODEC=y
+# The source still registers one SBC endpoint. This count is also the
+# AVDT discover window (P-0069). One slot keeps only the headset's first SEP.
+CONFIG_BT_A2DP_SEP_NUM_MAX=3
 
 CONFIG_AUDIO_ENCODER_SBC_SUPPORT=y
 # CONFIG_AUDIO_ENCODER_AAC_SUPPORT is not set

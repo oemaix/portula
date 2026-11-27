@@ -40,6 +40,8 @@ static const char *TAG = "portula-bridge";
 #define MSG_BACKLIGHT 7
 #define MSG_BT 8
 #define MSG_PAIR 9
+#define MSG_FORGET 10
+#define MSG_CLEAR 11
 
 typedef struct {
     uint8_t kind;
@@ -58,10 +60,10 @@ static uint8_t s_wanted[6];
 static portula_peer_store_t s_peers;
 static bool s_radio;
 static bool s_audio;
+static int s_tx_restarts;
 static bool s_cfg;
 static uint16_t s_hdl;
 static esp_a2d_mcc_t s_mcc;
-static int64_t s_meter_us;
 static portula_media_t s_media;
 static portula_cfm_t s_cfm;
 
@@ -80,8 +82,7 @@ static void copy_label(char *dst, const char *src)
     portula_copy_label(dst, PORTULA_LABEL_LEN, src);
 }
 
-/* Held only around snapshot and peer writes. The encoder task takes the same
- * mutex in portula_bridge_note_pcm, so do not hold it across encoder_stop. */
+/* Held only around snapshot and peer writes. Do not hold it across encoder_stop. */
 static void snap_lock(void)
 {
     if (s_mu != NULL) {
@@ -214,6 +215,7 @@ static bool stop_mode(void)
     s_cfg = false;
     media_cancel();
     pairing_finish(true, false);
+    portula_encoder_take_restart();
     if (!portula_encoder_stop()) {
         ESP_LOGE(TAG, "encoder still running, mode left up");
         return false;
@@ -306,6 +308,7 @@ static void accept_conn(const portula_bt_evt_t *evt)
         return;
     }
     s_hdl = evt->conn_hdl;
+    s_tx_restarts = 0;
     portula_a2dp_set_conn(evt->conn_hdl, evt->mtu);
     memcpy(s_last, evt->addr, 6);
     remember(evt->addr, NULL, 0, false);
@@ -333,6 +336,7 @@ static void on_bt(const portula_bt_evt_t *evt)
             s_cfg = false;
             media_cancel();
             pairing_finish(true, false);
+            portula_encoder_take_restart();
             portula_encoder_stop();
             s_hdl = 0;
             portula_a2dp_set_conn(0, 0);
@@ -355,11 +359,17 @@ static void on_bt(const portula_bt_evt_t *evt)
             }
         } else {
             s_audio = false;
+            bool restart = portula_encoder_take_restart();
             portula_encoder_stop();
             if (s_hdl != 0) {
                 snap_lock();
                 s_snap.link = PORTULA_LINK_WAIT;
                 snap_unlock();
+                if (restart && s_tx_restarts < 3) {
+                    s_tx_restarts++;
+                    ESP_LOGW(TAG, "restart a2dp stream");
+                    media_kick();
+                }
             }
         }
         break;
@@ -412,6 +422,9 @@ static void on_bt(const portula_bt_evt_t *evt)
         nvs_store();
         break;
     case PORTULA_BT_MEDIA_ACK: {
+        if (evt->media_cmd == ESP_A2D_MEDIA_CTRL_SUSPEND) {
+            break;
+        }
         portula_media_step_t step = portula_media_on_ack(&s_media, s_hdl != 0, s_audio, evt->media_cmd, evt->media_status, esp_timer_get_time());
         if (step == PORTULA_MEDIA_START) {
             portula_a2dp_media_start();
@@ -434,6 +447,71 @@ static void on_bt(const portula_bt_evt_t *evt)
     default:
         break;
     }
+}
+
+static void drop_link(const uint8_t *addr)
+{
+    s_audio = false;
+    media_cancel();
+    pairing_finish(true, false);
+    portula_encoder_take_restart();
+    portula_encoder_stop();
+    portula_a2dp_disconnect(addr);
+    s_hdl = 0;
+    portula_a2dp_set_conn(0, 0);
+    snap_lock();
+    s_snap.link = PORTULA_LINK_DOWN;
+    copy_label(s_snap.label, "No sink");
+    memset(s_snap.meter, 0, sizeof(s_snap.meter));
+    s_snap.clip = false;
+    snap_unlock();
+}
+
+static void forget_addr(const uint8_t *addr)
+{
+    if (addr == NULL || addr_zero(addr)) {
+        return;
+    }
+    if (addr_eq(addr, s_wanted) || (s_hdl != 0 && addr_eq(addr, s_last))) {
+        drop_link(addr);
+    }
+    if (addr_eq(addr, s_wanted)) {
+        memset(s_wanted, 0, sizeof(s_wanted));
+    }
+    if (addr_eq(addr, s_last)) {
+        memset(s_last, 0, sizeof(s_last));
+    }
+    snap_lock();
+    if (portula_peer_forget(&s_peers, addr)) {
+        s_snap.peer_gen++;
+    }
+    snap_unlock();
+    portula_a2dp_unbond(addr);
+    nvs_store();
+}
+
+static void clear_devices(void)
+{
+    uint8_t addr[6];
+    memcpy(addr, s_wanted, 6);
+    if (addr_zero(addr)) {
+        memcpy(addr, s_last, 6);
+    }
+    if (!addr_zero(addr)) {
+        drop_link(addr);
+    }
+    memset(s_wanted, 0, sizeof(s_wanted));
+    memset(s_last, 0, sizeof(s_last));
+    snap_lock();
+    portula_peer_clear(&s_peers);
+    s_snap.peer_gen++;
+    s_snap.link = PORTULA_LINK_DOWN;
+    copy_label(s_snap.label, "No sink");
+    memset(s_snap.meter, 0, sizeof(s_snap.meter));
+    s_snap.clip = false;
+    snap_unlock();
+    portula_a2dp_unbond_all();
+    nvs_store();
 }
 
 static void handle(const bridge_msg_t *msg)
@@ -459,6 +537,7 @@ static void handle(const bridge_msg_t *msg)
         s_audio = false;
         media_cancel();
         pairing_finish(true, false);
+        portula_encoder_take_restart();
         portula_encoder_stop();
         portula_a2dp_disconnect(s_wanted);
         break;
@@ -504,6 +583,12 @@ static void handle(const bridge_msg_t *msg)
         break;
     case MSG_PAIR:
         pairing_finish(true, msg->mode != 0);
+        break;
+    case MSG_FORGET:
+        forget_addr(msg->bt.addr);
+        break;
+    case MSG_CLEAR:
+        clear_devices();
         break;
     case MSG_BT:
         on_bt(&msg->bt);
@@ -554,23 +639,8 @@ bool portula_bridge_on_bt(const portula_bt_evt_t *evt)
 
 void portula_bridge_note_pcm(const int16_t *stereo, int frames)
 {
-    if (stereo == NULL || frames <= 0 || s_mu == NULL) {
-        return;
-    }
-    int64_t now = esp_timer_get_time();
-    if (now - s_meter_us < 50000) {
-        return;
-    }
-    s_meter_us = now;
-
-    uint8_t bins[PORTULA_METER_BINS];
-    bool clip = false;
-    portula_meter_from_pcm(stereo, frames, bins, &clip);
-
-    snap_lock();
-    memcpy(s_snap.meter, bins, sizeof(bins));
-    s_snap.clip = clip;
-    snap_unlock();
+    (void)stereo;
+    (void)frames;
 }
 
 void portula_bridge_init(void)
@@ -687,5 +757,21 @@ void portula_bridge_cycle_backlight(void)
 void portula_bridge_pairing_reply(bool accept)
 {
     bridge_msg_t msg = {.kind = MSG_PAIR, .mode = accept ? 1 : 0};
+    post(&msg);
+}
+
+void portula_bridge_forget(const uint8_t addr[6])
+{
+    if (addr == NULL) {
+        return;
+    }
+    bridge_msg_t msg = {.kind = MSG_FORGET};
+    memcpy(msg.bt.addr, addr, 6);
+    post(&msg);
+}
+
+void portula_bridge_clear_devices(void)
+{
+    bridge_msg_t msg = {.kind = MSG_CLEAR};
     post(&msg);
 }

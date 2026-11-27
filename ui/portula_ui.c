@@ -55,6 +55,7 @@ static int64_t s_active_us;
 static portula_snapshot_t s_shown;
 static bool s_painted;
 static bool s_pair_keys;
+static int s_forget_peer = -1;
 
 static void on_action(portula_action_t action, void *ctx)
 {
@@ -80,16 +81,18 @@ static void apply_action(portula_action_t action)
 
     s_active_us = esp_timer_get_time();
     portula_bridge_copy_snapshot(&live);
-    if (s_screen == PORTULA_SCREEN_DEVICES && s_focus > 0) {
+    if (s_screen == PORTULA_SCREEN_DEVICES) {
         n = portula_bridge_copy_peers(shown, PORTULA_PEER_MAX);
-        if (s_focus - 1 >= 0 && s_focus - 1 < n) {
+        if (s_focus > 0 && s_focus - 1 < n) {
             focused_connected = shown[s_focus - 1].connected;
         }
     }
     nav.screen = s_screen;
     nav.focus = s_focus;
     nav.captured = s_captured;
-    portula_nav_apply(&nav, action, live.pairing, portula_bridge_copy_peers(NULL, 0), focused_connected);
+    nav.peer_index = s_forget_peer;
+    portula_nav_apply(&nav, action, live.pairing, n, focused_connected);
+    s_forget_peer = nav.peer_index;
     s_screen = nav.screen;
     s_focus = nav.focus;
     s_captured = nav.captured;
@@ -128,6 +131,15 @@ static void apply_action(portula_action_t action)
         break;
     case PORTULA_NAV_DISCONNECT:
         portula_bridge_disconnect();
+        break;
+    case PORTULA_NAV_FORGET:
+        if (nav.peer_index >= 0 && nav.peer_index < n) {
+            portula_bridge_forget(shown[nav.peer_index].addr);
+        }
+        break;
+    case PORTULA_NAV_CLEAR:
+        portula_bridge_clear_devices();
+        s_forget_peer = -1;
         break;
     default:
         break;
@@ -178,6 +190,13 @@ static void paint_soft_keys(void)
         prev = "Down";
         act = "Mute";
         next = "Up";
+    } else if (s_screen == PORTULA_SCREEN_DEVICES) {
+        int row = portula_device_row(s_focus, portula_bridge_copy_peers(NULL, 0));
+        if (row == PORTULA_DEV_SEARCH) {
+            act = "Search";
+        } else if (row == PORTULA_DEV_FORGET || row == PORTULA_DEV_CLEAR) {
+            act = "Run";
+        }
     } else if (s_screen == PORTULA_SCREEN_DIAG) {
         prev = NULL;
         act = NULL;
@@ -266,18 +285,7 @@ static void paint_home(const portula_snapshot_t *snap)
 
     text_at(12, 90, 280, snap->label[0] != '\0' ? snap->label : "No sink", COL_TEXT, COL_SURFACE);
 
-    portula_panel_fill(4, 124, 312, 32, COL_SURFACE);
-    int meter_x = 12;
-    for (int i = 0; i < PORTULA_METER_BINS; i++) {
-        int h = (snap->meter[i] * 24) / 255;
-        if (h < 1) {
-            h = 1;
-        }
-        portula_panel_fill(meter_x + i * 14, 152 - h, 10, h, COL_ACCENT);
-    }
-    if (snap->clip) {
-        text_at(220, 136, 80, "Clip", COL_WARN, COL_SURFACE);
-    }
+    portula_panel_fill(4, 124, 312, 32, COL_BG);
 
     int inner = 240;
     int fill = 0;
@@ -320,7 +328,7 @@ static int list_rows_now(void)
         return 2;
     }
     if (s_screen == PORTULA_SCREEN_DEVICES) {
-        return 1 + portula_bridge_copy_peers(NULL, 0);
+        return portula_nav_rows(PORTULA_SCREEN_DEVICES, portula_bridge_copy_peers(NULL, 0));
     }
     return 0;
 }
@@ -374,6 +382,13 @@ static void paint_list_index(const portula_snapshot_t *snap, int index, int rows
             }
         }
         return;
+    } else if (portula_device_row(index, peers_n) == PORTULA_DEV_FORGET) {
+        text = "Forget";
+        if (s_forget_peer >= 0 && s_forget_peer < peers_n) {
+            extra = peers[s_forget_peer].name;
+        }
+    } else if (portula_device_row(index, peers_n) == PORTULA_DEV_CLEAR) {
+        text = "Clear all";
     }
     paint_row(y, 32, index == s_focus, marked, text, extra);
 }
@@ -496,11 +511,6 @@ static void paint_all(const portula_snapshot_t *snap)
     s_painted = true;
 }
 
-static bool meter_changed(const portula_snapshot_t *snap)
-{
-    return memcmp(s_shown.meter, snap->meter, sizeof(snap->meter)) != 0 || s_shown.clip != snap->clip;
-}
-
 static void paint_focus_move(const portula_snapshot_t *snap, int old_focus)
 {
     if (s_screen == PORTULA_SCREEN_HOME) {
@@ -577,7 +587,7 @@ static void paint_changes(const portula_snapshot_t *snap)
         paint_status(snap);
     }
     if (snap->link != s_shown.link || snap->sample_hz != s_shown.sample_hz ||
-        strcmp(snap->label, s_shown.label) != 0 || meter_changed(snap) ||
+        strcmp(snap->label, s_shown.label) != 0 ||
         snap->level_step != s_shown.level_step || snap->muted != s_shown.muted ||
         snap->level_known != s_shown.level_known) {
         paint_home(snap);
@@ -640,6 +650,16 @@ static void ui_task(void *arg)
         }
 
         portula_bridge_copy_snapshot(&snap);
+        if (s_screen == PORTULA_SCREEN_DEVICES) {
+            int rows = list_rows_now();
+            if (rows > 0 && s_focus >= rows) {
+                s_focus = rows - 1;
+                s_painted = false;
+            }
+            if (s_forget_peer >= portula_bridge_copy_peers(NULL, 0)) {
+                s_forget_peer = -1;
+            }
+        }
         paint_changes(&snap);
         vTaskDelay(pdMS_TO_TICKS(80));
     }

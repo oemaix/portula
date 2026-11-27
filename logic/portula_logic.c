@@ -228,6 +228,56 @@ bool portula_peer_known(const portula_peer_store_t *store, const uint8_t addr[6]
     return false;
 }
 
+bool portula_peer_forget(portula_peer_store_t *store, const uint8_t addr[6])
+{
+    if (store == NULL || addr == NULL) {
+        return false;
+    }
+    for (uint8_t i = 0; i < store->count; i++) {
+        if (!portula_addr_eq(store->item[i].addr, addr)) {
+            continue;
+        }
+        uint8_t tail = (uint8_t)(store->count - i - 1);
+        if (tail > 0) {
+            memmove(&store->item[i], &store->item[i + 1], tail * sizeof(store->item[0]));
+        }
+        store->count--;
+        memset(&store->item[store->count], 0, sizeof(store->item[0]));
+        return true;
+    }
+    return false;
+}
+
+void portula_peer_clear(portula_peer_store_t *store)
+{
+    if (store != NULL) {
+        memset(store, 0, sizeof(*store));
+    }
+}
+
+int portula_device_row(int index, int peer_count)
+{
+    if (peer_count < 0) {
+        peer_count = 0;
+    }
+    if (index == 0) {
+        return PORTULA_DEV_SEARCH;
+    }
+    if (peer_count == 0 || index < 0) {
+        return PORTULA_DEV_NONE;
+    }
+    if (index <= peer_count) {
+        return PORTULA_DEV_PEER;
+    }
+    if (index == peer_count + 1) {
+        return PORTULA_DEV_FORGET;
+    }
+    if (index == peer_count + 2) {
+        return PORTULA_DEV_CLEAR;
+    }
+    return PORTULA_DEV_NONE;
+}
+
 const char *portula_peer_name(const portula_peer_store_t *store, const uint8_t addr[6])
 {
     if (store == NULL || addr == NULL) {
@@ -391,7 +441,8 @@ int portula_nav_rows(portula_screen_t screen, int peer_count)
         return 2;
     }
     if (screen == PORTULA_SCREEN_DEVICES) {
-        return 1 + peer_count;
+        /* Search, one row per sink, then Forget and Clear all. */
+        return peer_count > 0 ? 1 + peer_count + 2 : 1;
     }
     if (screen == PORTULA_SCREEN_HOME) {
         return 3;
@@ -421,7 +472,6 @@ void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing
     }
     nav->cmd = PORTULA_NAV_NONE;
     nav->level_delta = 0;
-    nav->peer_index = -1;
     if (pairing) {
         if (action == PORTULA_ACTION_ACTIVATE) {
             nav->cmd = PORTULA_NAV_PAIR_YES;
@@ -455,12 +505,13 @@ void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing
         return;
     }
     int count = portula_nav_rows(nav->screen, peer_count);
-    if (action == PORTULA_ACTION_PREVIOUS) {
-        nav->focus = wrap_index(nav->focus, count, -1);
-        return;
-    }
-    if (action == PORTULA_ACTION_NEXT) {
-        nav->focus = wrap_index(nav->focus, count, 1);
+    if (action == PORTULA_ACTION_PREVIOUS || action == PORTULA_ACTION_NEXT) {
+        int dir = action == PORTULA_ACTION_PREVIOUS ? -1 : 1;
+        nav->focus = wrap_index(nav->focus, count, dir);
+        if (nav->screen == PORTULA_SCREEN_DEVICES &&
+            portula_device_row(nav->focus, peer_count) == PORTULA_DEV_PEER) {
+            nav->peer_index = nav->focus - 1;
+        }
         return;
     }
     if (action != PORTULA_ACTION_ACTIVATE) {
@@ -499,14 +550,16 @@ void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing
         return;
     }
     if (nav->screen == PORTULA_SCREEN_DEVICES) {
-        if (nav->focus == 0) {
+        int row = portula_device_row(nav->focus, peer_count);
+        if (row == PORTULA_DEV_SEARCH) {
             nav->cmd = PORTULA_NAV_INQUIRY;
-            return;
-        }
-        int index = nav->focus - 1;
-        if (index >= 0 && index < peer_count) {
-            nav->peer_index = index;
+        } else if (row == PORTULA_DEV_PEER) {
+            nav->peer_index = nav->focus - 1;
             nav->cmd = focused_connected ? PORTULA_NAV_DISCONNECT : PORTULA_NAV_CONNECT;
+        } else if (row == PORTULA_DEV_FORGET && nav->peer_index >= 0 && nav->peer_index < peer_count) {
+            nav->cmd = PORTULA_NAV_FORGET;
+        } else if (row == PORTULA_DEV_CLEAR) {
+            nav->cmd = PORTULA_NAV_CLEAR;
         }
     }
 }
@@ -640,12 +693,12 @@ void portula_sbc_local_caps(portula_sbc_caps_t *caps)
     }
     caps->seid = 0;
     caps->samp_freq = (uint8_t)(PORTULA_SBC_SF_44 | PORTULA_SBC_SF_48);
-    caps->ch_mode = (uint8_t)(PORTULA_SBC_CH_STEREO | PORTULA_SBC_CH_JOINT);
+    caps->ch_mode = (uint8_t)(PORTULA_SBC_CH_MONO | PORTULA_SBC_CH_DUAL | PORTULA_SBC_CH_STEREO | PORTULA_SBC_CH_JOINT);
     caps->block_len = (uint8_t)(PORTULA_SBC_BLK_16 | PORTULA_SBC_BLK_12 | PORTULA_SBC_BLK_8 | PORTULA_SBC_BLK_4);
-    caps->num_subbands = PORTULA_SBC_SUB_8;
-    caps->alloc_mthd = PORTULA_SBC_ALLOC_LOUD;
+    caps->num_subbands = (uint8_t)(PORTULA_SBC_SUB_4 | PORTULA_SBC_SUB_8);
+    caps->alloc_mthd = (uint8_t)(PORTULA_SBC_ALLOC_SNR | PORTULA_SBC_ALLOC_LOUD);
     caps->min_bitpool = 2;
-    caps->max_bitpool = 35;
+    caps->max_bitpool = 53;
 }
 
 uint32_t portula_rate_from_sbc(bool is_sbc, uint8_t samp_freq)
@@ -704,6 +757,26 @@ void portula_sbc_choose(portula_sbc_choice_t *out, bool is_sbc, uint8_t samp_fre
     }
 }
 
+uint8_t portula_sbc_air_bitpool(uint8_t min_pool, uint8_t max_pool)
+{
+    uint8_t hi = max_pool;
+    uint8_t lo = min_pool;
+    if (hi < 2 || hi > 53) {
+        hi = 53;
+    }
+    if (lo < 2 || lo > hi) {
+        lo = 2;
+    }
+    uint8_t pool = hi;
+    if (pool > PORTULA_SBC_AIR_BITPOOL) {
+        pool = PORTULA_SBC_AIR_BITPOOL;
+    }
+    if (pool < lo) {
+        pool = lo;
+    }
+    return pool;
+}
+
 uint8_t portula_gain_max(void)
 {
     return PORTULA_GAIN_MAX;
@@ -725,12 +798,39 @@ uint8_t portula_pga_reg(uint8_t step)
 
 uint8_t portula_adc_ctrl(bool muted)
 {
-    return muted ? 0x34 : 0x30;
+    /* Soft ramp off. The default −96 dB stays in force until a 0 dB write
+     * lands while LRCK is running (P-0065). */
+    return muted ? 0x04 : 0x00;
 }
 
 uint8_t portula_es8388_adc_power(void)
 {
     return 0x00;
+}
+
+uint8_t portula_es8388_dig_hold(void)
+{
+    /* ADC and DAC digital held in reset until MCLK and LRCK exist (P-0077). */
+    return 0xF3;
+}
+
+uint8_t portula_es8388_dig_run(void)
+{
+    /* ADC DLL, state machine, and serial port running. DAC stays down.
+     * Bit 7 stays clear: setting it stalls I2C (P-0076). */
+    return 0x55;
+}
+
+uint8_t portula_es8388_same_lrck(void)
+{
+    /* One LRCK pin. The default leaves the ADC word clock separate (P-0077). */
+    return 0x80;
+}
+
+bool portula_es8388_levels_ready(uint8_t reg3, uint8_t reg14)
+{
+    /* 0xFC leaves the ADC analog down. 0x30 leaves both high-pass filters on (P-0082). */
+    return reg3 == portula_es8388_adc_power() && reg14 == 0x00;
 }
 
 bool portula_a1s_clock_running(int edges)
@@ -791,7 +891,7 @@ int portula_es8388_writes(uint8_t gain, bool muted, portula_codec_write_t *out, 
         {0x00, 0x17, 50},
         {0x00, 0x16, 0},
         {0x01, 0x00, 0},
-        {0x02, 0x45, 0},
+        {0x02, 0xF3, 0},
         {0x08, 0x00, 0},
         {0x04, 0xC0, 0},
         {0x0C, 0x0C, 0},

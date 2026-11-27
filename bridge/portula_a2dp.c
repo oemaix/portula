@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "esp_a2dp_api.h"
+#include "esp_avrc_api.h"
 #include "esp_audio_enc.h"
 #include "esp_audio_enc_default.h"
 #include "esp_bt.h"
@@ -26,6 +27,7 @@
 #include "esp_gap_bt_api.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_sbc_enc.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -38,17 +40,72 @@ static const char *TAG = "portula-bt";
 static SemaphoreHandle_t s_prof;
 static volatile int s_wait_ok;
 static bool s_up;
+static bool s_avrc;
 static uint8_t s_expect[6];
 static volatile uint16_t s_conn;
 static volatile uint16_t s_mtu = 672;
 
 static TaskHandle_t s_enc_task;
 static volatile bool s_enc_stop;
+static volatile bool s_tx_restart;
 static esp_a2d_mcc_t s_enc_mcc;
 
 static void copy_name(char *dst, const uint8_t *src, size_t len)
 {
     portula_copy_bt_name(dst, PORTULA_LABEL_LEN, src, len);
+}
+
+static void open_bt_trace(void)
+{
+    /* P-0068. The open failure reason is a debug line. */
+    static const char *tags[] = {"BT_APPL", "BT_AVDT", "BT_BTM", "BT_L2CAP", "BT_SDP", "BT_BTC"};
+    for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
+        esp_log_level_set(tags[i], ESP_LOG_DEBUG);
+    }
+}
+
+static bool addr_bonded(const uint8_t addr[6])
+{
+    int num = esp_bt_gap_get_bond_device_num();
+    if (num <= 0) {
+        return false;
+    }
+    if (num > 16) {
+        num = 16;
+    }
+    esp_bd_addr_t list[16];
+    int n = num;
+    if (esp_bt_gap_get_bond_device_list(&n, list) != ESP_OK) {
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        if (memcmp(list[i], addr, 6) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static const char *a2d_state_name(esp_a2d_connection_state_t state)
+{
+    switch (state) {
+    case ESP_A2D_CONNECTION_STATE_DISCONNECTED:
+        return "down";
+    case ESP_A2D_CONNECTION_STATE_CONNECTING:
+        return "opening";
+    case ESP_A2D_CONNECTION_STATE_CONNECTED:
+        return "up";
+    case ESP_A2D_CONNECTION_STATE_DISCONNECTING:
+        return "closing";
+    default:
+        return "other";
+    }
+}
+
+static void log_sbc_cie(const char *what, const esp_a2d_cie_sbc_t *sbc)
+{
+    ESP_LOGI(TAG, "%s sbc sf %u ch %u blk %u sub %u alloc %u pool %u-%u", what, sbc->samp_freq, sbc->ch_mode,
+             sbc->block_len, sbc->num_subbands, sbc->alloc_mthd, sbc->min_bitpool, sbc->max_bitpool);
 }
 
 static bool post_evt(const portula_bt_evt_t *evt)
@@ -106,20 +163,35 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         esp_bt_gap_pin_reply(param->pin_req.bda, portula_accept_legacy_pin(), 0, NULL);
         break;
     case ESP_BT_GAP_CFM_REQ_EVT: {
-        if (!portula_cfm_for_selected(param->cfm_req.bda, s_expect)) {
-            esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, false);
-            break;
+        /* The activated row is the accept. A headset has no digit key (P-0066). */
+        const uint8_t *bda = param->cfm_req.bda;
+        ESP_LOGI(TAG, "ssp confirm %02x:%02x:%02x:%02x:%02x:%02x %06lu", bda[0], bda[1], bda[2], bda[3], bda[4], bda[5],
+                 (unsigned long)param->cfm_req.num_val);
+        bool selected = portula_cfm_for_selected(bda, s_expect);
+        if (!selected) {
+            ESP_LOGW(TAG, "ssp confirm rejected, not the selected sink");
         }
-        evt.kind = PORTULA_BT_CFM;
-        memcpy(evt.addr, param->cfm_req.bda, 6);
-        evt.num_val = param->cfm_req.num_val;
-        if (!post_evt(&evt)) {
-            esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, false);
-        }
+        esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, selected);
         break;
     }
     case ESP_BT_GAP_KEY_REQ_EVT:
         esp_bt_gap_ssp_passkey_reply(param->key_req.bda, portula_accept_passkey(), 0);
+        break;
+    case ESP_BT_GAP_AUTH_CMPL_EVT:
+        ESP_LOGI(TAG, "auth %02x:%02x:%02x:%02x:%02x:%02x stat %d key %d", param->auth_cmpl.bda[0],
+                 param->auth_cmpl.bda[1], param->auth_cmpl.bda[2], param->auth_cmpl.bda[3], param->auth_cmpl.bda[4],
+                 param->auth_cmpl.bda[5], (int)param->auth_cmpl.stat, (int)param->auth_cmpl.lk_type);
+        break;
+    case ESP_BT_GAP_ENC_CHG_EVT:
+        ESP_LOGI(TAG, "encrypt mode %d", (int)param->enc_chg.enc_mode);
+        break;
+    case ESP_BT_GAP_ACL_CONN_CMPL_STAT_EVT:
+        ESP_LOGI(TAG, "acl up hdl %u stat %d", (unsigned)param->acl_conn_cmpl_stat.handle,
+                 (int)param->acl_conn_cmpl_stat.stat);
+        break;
+    case ESP_BT_GAP_ACL_DISCONN_CMPL_STAT_EVT:
+        ESP_LOGW(TAG, "acl down hdl %u reason %u", (unsigned)param->acl_disconn_cmpl_stat.handle,
+                 (unsigned)param->acl_disconn_cmpl_stat.reason);
         break;
     default:
         break;
@@ -158,6 +230,10 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
         memcpy(evt.addr, param->conn_stat.remote_bda, 6);
         if (param->conn_stat.state == ESP_A2D_CONNECTION_STATE_DISCONNECTED) {
             s_conn = 0;
+            ESP_LOGW(TAG, "a2dp %s rsn %u", a2d_state_name(param->conn_stat.state),
+                     (unsigned)param->conn_stat.disc_rsn);
+        } else {
+            ESP_LOGI(TAG, "a2dp %s", a2d_state_name(param->conn_stat.state));
         }
         post_evt(&evt);
         break;
@@ -181,9 +257,60 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
         evt.media_status = (uint8_t)param->media_ctrl_stat.status;
         post_evt(&evt);
         break;
-    default:
+    case ESP_A2D_REPORT_SNK_CODEC_CAPS_EVT:
+        if (param->a2d_report_snk_codec_caps_stat.mcc.type == ESP_A2D_MCT_SBC) {
+            log_sbc_cie("sink cap", &param->a2d_report_snk_codec_caps_stat.mcc.cie.sbc_info);
+        } else {
+            ESP_LOGI(TAG, "sink cap type %u", (unsigned)param->a2d_report_snk_codec_caps_stat.mcc.type);
+        }
+        break;
+    case ESP_A2D_REPORT_SNK_ALL_CODEC_CAPS_EVT: {
+        uint8_t n = param->a2d_report_snk_all_codec_caps_stat.sep_num;
+        esp_a2d_sep_mcc_t *seps = param->a2d_report_snk_all_codec_caps_stat.sep_mcc;
+        ESP_LOGI(TAG, "sink seps %u", (unsigned)n);
+        if (seps == NULL) {
+            break;
+        }
+        for (uint8_t i = 0; i < n; i++) {
+            if (seps[i].mcc.type == ESP_A2D_MCT_SBC) {
+                log_sbc_cie("sink sep", &seps[i].mcc.cie.sbc_info);
+            } else {
+                ESP_LOGI(TAG, "sink sep seid %u type %u", seps[i].seid, (unsigned)seps[i].mcc.type);
+            }
+        }
         break;
     }
+    case ESP_A2D_REPORT_SNK_DELAY_VALUE_EVT:
+        ESP_LOGI(TAG, "sink delay %u", (unsigned)param->a2d_report_delay_value_stat.delay_value);
+        break;
+    default:
+        ESP_LOGI(TAG, "a2dp event %d", (int)event);
+        break;
+    }
+}
+
+static void avrc_ct_cb(esp_avrc_ct_cb_event_t event, esp_avrc_ct_cb_param_t *param)
+{
+    if (event == ESP_AVRC_CT_CONNECTION_STATE_EVT && param != NULL) {
+        ESP_LOGI(TAG, "avrcp ct %s", param->conn_stat.connected ? "up" : "down");
+    }
+}
+
+static void avrc_tg_cb(esp_avrc_tg_cb_event_t event, esp_avrc_tg_cb_param_t *param)
+{
+    if (event == ESP_AVRC_TG_CONNECTION_STATE_EVT && param != NULL) {
+        ESP_LOGI(TAG, "avrcp tg %s", param->conn_stat.connected ? "up" : "down");
+    }
+}
+
+static void avrc_stop(void)
+{
+    if (!s_avrc) {
+        return;
+    }
+    s_avrc = false;
+    esp_avrc_tg_deinit();
+    esp_avrc_ct_deinit();
 }
 
 static bool wait_prof(void)
@@ -229,12 +356,22 @@ bool portula_a2dp_start(void)
         esp_bt_controller_deinit();
         return false;
     }
+    open_bt_trace();
 
     esp_bt_gap_register_callback(gap_cb);
     esp_bt_gap_set_device_name("Portula");
     esp_bt_io_cap_t cap = ESP_BT_IO_CAP_IO;
     esp_bt_gap_set_security_param(ESP_BT_SP_IOCAP_MODE, &cap, sizeof(cap));
     esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE);
+
+    esp_avrc_ct_register_callback(avrc_ct_cb);
+    esp_avrc_tg_register_callback(avrc_tg_cb);
+    s_avrc = true;
+    if (esp_avrc_ct_init() != ESP_OK || esp_avrc_tg_init() != ESP_OK) {
+        ESP_LOGE(TAG, "avrcp init failed");
+        portula_a2dp_shutdown();
+        return false;
+    }
 
     esp_a2d_register_callback(a2d_cb);
     s_wait_ok = 0;
@@ -284,6 +421,7 @@ void portula_a2dp_shutdown(void)
         if (s_prof != NULL) {
             xSemaphoreTake(s_prof, 0);
         }
+        avrc_stop();
         esp_a2d_source_deinit();
         if (s_prof != NULL) {
             xSemaphoreTake(s_prof, pdMS_TO_TICKS(2000));
@@ -304,8 +442,44 @@ void portula_a2dp_connect(const uint8_t addr[6])
     esp_bd_addr_t remote;
     memcpy(s_expect, addr, 6);
     memcpy(remote, addr, 6);
+    ESP_LOGI(TAG, "connect %02x:%02x:%02x:%02x:%02x:%02x bonded %d", addr[0], addr[1], addr[2], addr[3], addr[4],
+             addr[5], addr_bonded(addr) ? 1 : 0);
     esp_bt_gap_cancel_discovery();
     esp_a2d_source_connect(remote);
+}
+
+void portula_a2dp_unbond(const uint8_t addr[6])
+{
+    if (!s_up || addr == NULL) {
+        return;
+    }
+    esp_bd_addr_t bda;
+    memcpy(bda, addr, 6);
+    if (esp_bt_gap_remove_bond_device(bda) != ESP_OK) {
+        ESP_LOGW(TAG, "unbond failed");
+    }
+}
+
+void portula_a2dp_unbond_all(void)
+{
+    if (!s_up) {
+        return;
+    }
+    int num = esp_bt_gap_get_bond_device_num();
+    if (num <= 0) {
+        return;
+    }
+    if (num > 16) {
+        num = 16;
+    }
+    esp_bd_addr_t list[16];
+    int n = num;
+    if (esp_bt_gap_get_bond_device_list(&n, list) != ESP_OK) {
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        esp_bt_gap_remove_bond_device(list[i]);
+    }
 }
 
 void portula_a2dp_disconnect(const uint8_t addr[6])
@@ -326,6 +500,11 @@ void portula_a2dp_media_check(void)
 void portula_a2dp_media_start(void)
 {
     esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_START);
+}
+
+void portula_a2dp_media_suspend(void)
+{
+    esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_SUSPEND);
 }
 
 void portula_a2dp_confirm(const uint8_t addr[6], bool accept)
@@ -374,18 +553,18 @@ static void meter_and_maybe_mute(int16_t *stereo, int frames)
     }
 }
 
-static void send_frame(const uint8_t *data, uint16_t len, uint32_t *timestamp, int samples)
+static bool send_frame(const uint8_t *data, uint16_t len, uint32_t *timestamp, int samples)
 {
     uint16_t conn = s_conn;
     if (conn == 0 || len == 0 || len > s_mtu) {
-        return;
+        return false;
     }
     esp_a2d_audio_buff_t *buf = esp_a2d_audio_buff_alloc(len);
     if (buf == NULL || buf->data == NULL) {
         if (buf != NULL) {
             esp_a2d_audio_buff_free(buf);
         }
-        return;
+        return false;
     }
     memcpy(buf->data, data, len);
     buf->data_len = len;
@@ -394,10 +573,24 @@ static void send_frame(const uint8_t *data, uint16_t len, uint32_t *timestamp, i
     esp_err_t err = esp_a2d_source_audio_data_send(conn, buf);
     if (err != ESP_OK) {
         esp_a2d_audio_buff_free(buf);
-        vTaskDelay(pdMS_TO_TICKS(5));
-        return;
+        return false;
     }
     *timestamp += (uint32_t)samples;
+    return true;
+}
+
+/* One SBC frame is 2.9 ms. A one-tick wait is shorter than that and the
+ * tx queue fills until L2CAP stops pulling (P-0074). */
+static void hold_frame(int64_t t0, int64_t frame_us)
+{
+    int64_t left = frame_us - (esp_timer_get_time() - t0);
+    if (left >= 2000) {
+        vTaskDelay(pdMS_TO_TICKS((uint32_t)((left - 1000) / 1000)));
+        left = frame_us - (esp_timer_get_time() - t0);
+    }
+    if (left > 50) {
+        esp_rom_delay_us((uint32_t)left);
+    }
 }
 
 static void encoder_task(void *arg)
@@ -411,7 +604,7 @@ static void encoder_task(void *arg)
     int blocks = choice.blocks;
     int subbands = choice.subbands;
     int frames = choice.frames;
-    int bitpool = choice.bitpool;
+    int bitpool = portula_sbc_air_bitpool(sbc_cie->min_bitpool, choice.bitpool);
     int ch_mode = ESP_SBC_CH_MODE_STEREO;
     if (choice.channel == PORTULA_SBC_MODE_JOINT) {
         ch_mode = ESP_SBC_CH_MODE_JOINT_STEREO;
@@ -470,7 +663,29 @@ static void encoder_task(void *arg)
     int16_t stereo[256];
     uint32_t timestamp = 0;
     bool paced = portula_codec_ready();
+    uint32_t rate = choice.sample_hz != 0 ? choice.sample_hz : 44100;
+    int misses = 0;
+    bool restart_asked = false;
+    int pcm_peak = 0;
+    int pcm_left = 100;
+    int64_t frame_us = 2902;
+    if (frames > 0 && rate > 0) {
+        frame_us = ((int64_t)frames * 1000000LL) / (int64_t)rate;
+    }
+    if (frame_us < 1000) {
+        frame_us = 1000;
+    }
+    if (paced) {
+        portula_codec_drain();
+    }
+    ESP_LOGI(TAG, "sbc air %lu Hz bitpool %d of %d blocks %d sub %d",
+             (unsigned long)rate, bitpool, choice.bitpool, blocks, subbands);
     while (!s_enc_stop) {
+        int64_t t0 = esp_timer_get_time();
+        if (restart_asked) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
         memset(pcm, 0, (size_t)in_size);
         memset(stereo, 0, sizeof(stereo));
         if (paced && frames > 0) {
@@ -478,6 +693,18 @@ static void encoder_task(void *arg)
             size_t got = 0;
             if (portula_codec_read(stereo, need, &got) != ESP_OK || got != need) {
                 memset(stereo, 0, need);
+            }
+            if (pcm_left > 0) {
+                for (int i = 0; i < frames * 2; i++) {
+                    int v = stereo[i] < 0 ? -stereo[i] : stereo[i];
+                    if (v > pcm_peak) {
+                        pcm_peak = v;
+                    }
+                }
+                pcm_left--;
+                if (pcm_left == 0) {
+                    ESP_LOGI(TAG, "pcm peak %d", pcm_peak);
+                }
             }
             meter_and_maybe_mute(stereo, frames);
             if (mono) {
@@ -502,9 +729,21 @@ static void encoder_task(void *arg)
             .len = (uint32_t)out_size,
         };
         if (esp_audio_enc_process(enc, &in, &out) == ESP_AUDIO_ERR_OK && out.encoded_bytes > 0) {
-            send_frame(coded, (uint16_t)out.encoded_bytes, &timestamp, frames);
+            if (send_frame(coded, (uint16_t)out.encoded_bytes, &timestamp, frames)) {
+                misses = 0;
+            } else if (paced) {
+                misses++;
+                if (misses >= 64 && !restart_asked) {
+                    restart_asked = true;
+                    s_tx_restart = true;
+                    ESP_LOGW(TAG, "send failed, suspend stream");
+                    portula_a2dp_media_suspend();
+                }
+            }
         }
-        if (!paced) {
+        if (paced) {
+            hold_frame(t0, frame_us);
+        } else {
             vTaskDelay(pdMS_TO_TICKS(10));
         }
     }
@@ -521,7 +760,9 @@ void portula_encoder_start(const esp_a2d_mcc_t *mcc)
     }
     s_enc_mcc = *mcc;
     s_enc_stop = false;
-    if (xTaskCreatePinnedToCore(encoder_task, "sbc", 8192, NULL, 6, &s_enc_task, 0) != pdPASS) {
+    /* CPU 1, below the panel (priority 3) and the buttons (priority 4).
+     * CPU 0 stays with the Bluetooth task so idle can run (P-0073). */
+    if (xTaskCreatePinnedToCore(encoder_task, "sbc", 8192, NULL, 2, &s_enc_task, 1) != pdPASS) {
         s_enc_task = NULL;
         ESP_LOGE(TAG, "encoder task failed");
     }
@@ -550,4 +791,11 @@ bool portula_encoder_stop(void)
 bool portula_encoder_running(void)
 {
     return s_enc_task != NULL;
+}
+
+bool portula_encoder_take_restart(void)
+{
+    bool restart = s_tx_restart;
+    s_tx_restart = false;
+    return restart;
 }

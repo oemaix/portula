@@ -88,9 +88,11 @@ Activate on a mode row selects it. Starting a mode stops the mode that was runni
 
 Devices is the picker ([UC-02](use-cases.md#uc-02-pair-headphones)). Rows are sinks the bridge remembers and sinks the inquiry has found. A search row is in the list. Activate connects a focused sink, or disconnects the connected one. The first answering device is not the connection ([P-0025](pitfalls.md#p-0025-pairing-needs-the-screen)). A signal figure is shown when the inquiry has one. The list is drawn again when the peer generation in the snapshot changes, including a name that arrives after inquiry. Back returns to Home.
 
+When the list has a sink, two more rows follow it. Forget removes the sink that was focused last. Clear all removes every remembered sink. Both drop the stored last sink when it is one of those addresses, and both drop the bond when the radio is up. A failed pair stays in the list until one of these rows runs.
+
 ## Pairing
 
-Numeric comparison replaces the body on any screen. The six-digit value is the stack's number. Activate accepts it. Back rejects it. Previous and Next do nothing while it is up. The request is answered only for the address the listener selected. A legacy PIN and a passkey entry are rejected without a screen.
+The listener activates one row. That row is the accept. The stack may still ask for SSP confirm, including for a headset that has no digit key. The image answers yes for that address and does not paint a code to type. A confirm for a different address is rejected. A legacy PIN and a passkey entry are rejected without a screen ([P-0066](pitfalls.md#p-0066-headset-confirm)).
 
 ## Settings
 

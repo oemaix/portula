@@ -40,10 +40,36 @@ static bool pin_ok(int pin)
     return pin >= 0 && pin <= 39;
 }
 
+static int edge_count(int pin)
+{
+    if (!pin_ok(pin)) {
+        return 0;
+    }
+    int last = gpio_get_level(pin);
+    int edges = 0;
+    for (int i = 0; i < 4000; i++) {
+        int now = gpio_get_level(pin);
+        if (now != last) {
+            edges++;
+            last = now;
+        }
+    }
+    return edges;
+}
+
 static esp_err_t reg_write(uint8_t reg, uint8_t val)
 {
     uint8_t buf[2] = {reg, val};
-    return i2c_master_transmit(s_codec, buf, sizeof(buf), 50);
+    esp_err_t err = i2c_master_transmit(s_codec, buf, sizeof(buf), 50);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "reg %02x=%02x failed %s", reg, val, esp_err_to_name(err));
+    }
+    return err;
+}
+
+static bool reg_read(uint8_t reg, uint8_t *val)
+{
+    return i2c_master_transmit_receive(s_codec, &reg, 1, val, 1, 50) == ESP_OK;
 }
 
 static void scan_bus(void)
@@ -122,6 +148,41 @@ static bool i2s_open(uint32_t sample_hz)
     return true;
 }
 
+static void open_module_mic(void)
+{
+    /* Register 0x00 on the module STM32: 0 closes the microphone, 1 opens it.
+     * Default is open. Do not write the flash save register (P-0053). */
+    if (i2c_master_probe(s_bus, 0x33, 50) != ESP_OK) {
+        return;
+    }
+    i2c_device_config_t dev = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = 0x33,
+        .scl_speed_hz = 100000,
+    };
+    i2c_master_dev_handle_t stm = NULL;
+    if (i2c_master_bus_add_device(s_bus, &dev, &stm) != ESP_OK) {
+        return;
+    }
+    uint8_t reg = 0x00;
+    uint8_t val = 0;
+    if (i2c_master_transmit_receive(stm, &reg, 1, &val, 1, 50) == ESP_OK) {
+        if (val == 1) {
+            ESP_LOGI(TAG, "module mic open");
+        } else {
+            uint8_t wr[2] = {0x00, 0x01};
+            if (i2c_master_transmit(stm, wr, sizeof(wr), 50) == ESP_OK) {
+                ESP_LOGI(TAG, "module mic was %u, set open", val);
+            } else {
+                ESP_LOGW(TAG, "module mic was %u, open failed", val);
+            }
+        }
+    } else {
+        ESP_LOGW(TAG, "module mic read failed");
+    }
+    i2c_master_bus_rm_device(stm);
+}
+
 static bool es8388_program(uint8_t gain, bool muted)
 {
     portula_codec_write_t seq[16];
@@ -188,19 +249,71 @@ bool portula_codec_open(uint8_t gain_step, bool muted)
         portula_codec_close();
         return false;
     }
+    open_module_mic();
+    /* Same LRCK while the digital block is still held (P-0077). */
+    if (reg_write(0x2B, portula_es8388_same_lrck()) != ESP_OK) {
+        ESP_LOGW(TAG, "same lrck not set");
+    }
     if (!i2s_open(44100)) {
         ESP_LOGE(TAG, "i2s open failed");
         portula_codec_close();
         return false;
     }
     vTaskDelay(pdMS_TO_TICKS(10));
-    /* ADC and microphone bias on. The DAC stays down until phase 2. */
-    if (reg_write(0x03, portula_es8388_adc_power()) != ESP_OK) {
-        portula_codec_close();
-        return false;
+    /* Volume and high-pass while register 2 is still the hold value. A single
+     * miss used to release the digital block with the ADC still down (P-0082). */
+    bool levels_ok = false;
+    for (int attempt = 0; attempt < 3 && !levels_ok; attempt++) {
+        if (attempt != 0) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+        reg_write(0x03, portula_es8388_adc_power());
+        reg_write(0x0B, 0x00);
+        reg_write(0x0E, 0x00);
+        reg_write(0x0F, portula_adc_ctrl(muted));
+        reg_write(0x10, 0x00);
+        reg_write(0x11, 0x00);
+        vTaskDelay(pdMS_TO_TICKS(20));
+        uint8_t r03 = 0xFF;
+        uint8_t r0e = 0xFF;
+        if (reg_read(0x03, &r03) && reg_read(0x0E, &r0e) && portula_es8388_levels_ready(r03, r0e)) {
+            levels_ok = true;
+        }
+    }
+    if (!levels_ok) {
+        ESP_LOGW(TAG, "ES8388 level write missed");
+    }
+    uint8_t r02 = 0;
+    uint8_t r08 = 0;
+    uint8_t r2b = 0;
+    uint8_t r03 = 0;
+    uint8_t r0b = 0;
+    uint8_t r0e = 0;
+    uint8_t r0f = 0;
+    uint8_t r10 = 0;
+    if (reg_read(0x02, &r02) && reg_read(0x08, &r08) && reg_read(0x2B, &r2b) && reg_read(0x03, &r03) &&
+        reg_read(0x0B, &r0b) && reg_read(0x0E, &r0e) && reg_read(0x0F, &r0f) && reg_read(0x10, &r10)) {
+        ESP_LOGI(TAG, "es8388 02=%02x 08=%02x 2b=%02x 03=%02x 0b=%02x 0e=%02x 0f=%02x 10=%02x", r02, r08, r2b,
+                 r03, r0b, r0e, r0f, r10);
+    } else {
+        ESP_LOGW(TAG, "es8388 readback failed");
+    }
+    ESP_LOGI(TAG, "i2s edges mclk %d bclk %d ws %d din %d", edge_count(CONFIG_PORTULA_GPIO_I2S_MCLK),
+             edge_count(CONFIG_PORTULA_GPIO_I2S_BCLK), edge_count(CONFIG_PORTULA_GPIO_I2S_WS),
+             edge_count(CONFIG_PORTULA_GPIO_I2S_DIN));
+    /* Bit 7 stays clear. Release only after register 3 and 14 read back (P-0082). */
+    if (!levels_ok) {
+        ESP_LOGW(TAG, "adc digital stays held");
+    } else if (reg_write(0x02, portula_es8388_dig_run()) != ESP_OK) {
+        ESP_LOGW(TAG, "adc digital release missed");
+    } else if (reg_read(0x02, &r02)) {
+        ESP_LOGI(TAG, "es8388 run 02=%02x", r02);
+    } else {
+        ESP_LOGW(TAG, "es8388 run read failed");
     }
     s_ready = true;
-    ESP_LOGI(TAG, "ES8388 slave, LIN1/RIN1, %lu Hz, gain step %u", (unsigned long)s_hz, s_gain);
+    ESP_LOGI(TAG, "ES8388 slave, LIN1/RIN1, %lu Hz, gain step %u, adc 0 dB", (unsigned long)s_hz,
+             s_gain);
     return true;
 }
 
@@ -285,4 +398,18 @@ esp_err_t portula_codec_read(void *pcm, size_t bytes, size_t *got)
         return ESP_ERR_INVALID_STATE;
     }
     return i2s_channel_read(s_rx, pcm, bytes, got, pdMS_TO_TICKS(100));
+}
+
+void portula_codec_drain(void)
+{
+    if (!s_ready || s_rx == NULL) {
+        return;
+    }
+    uint8_t dump[512];
+    for (int i = 0; i < 8; i++) {
+        size_t got = 0;
+        if (i2s_channel_read(s_rx, dump, sizeof(dump), &got, 0) != ESP_OK || got < sizeof(dump)) {
+            break;
+        }
+    }
 }

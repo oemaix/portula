@@ -33,7 +33,7 @@ The sample format is 16-bit stereo at 44.1 kHz or 48 kHz. This chip does not res
 
 The phase 1 session is an A2DP source using SBC. AAC is registered only after SBC has passed on that board and phase 2 has written down the free heap, the minimum free heap, and the largest free block ([P-0004](pitfalls.md#p-0004-sbc-first), [roadmap](roadmap.md)). Phase 2 is an A2DP sink. The sink and the source are different modes, not two endpoints of one simultaneous session.
 
-Pairing uses the screen. Inquiry is not the picker ([P-0025](pitfalls.md#p-0025-pairing-needs-the-screen)).
+Pairing uses the screen. The listener activates one row, and that row's SSP confirm is accepted. Inquiry is not the picker ([P-0025](pitfalls.md#p-0025-pairing-needs-the-screen), [P-0066](pitfalls.md#p-0066-headset-confirm)).
 
 ## Seams
 

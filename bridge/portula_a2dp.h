@@ -27,8 +27,11 @@ void portula_a2dp_shutdown(void);
 
 void portula_a2dp_connect(const uint8_t addr[6]);
 void portula_a2dp_disconnect(const uint8_t addr[6]);
+void portula_a2dp_unbond(const uint8_t addr[6]);
+void portula_a2dp_unbond_all(void);
 void portula_a2dp_media_check(void);
 void portula_a2dp_media_start(void);
+void portula_a2dp_media_suspend(void);
 void portula_a2dp_confirm(const uint8_t addr[6], bool accept);
 void portula_a2dp_set_conn(uint16_t conn_hdl, uint16_t mtu);
 void portula_a2dp_inquiry(void);
@@ -42,6 +45,8 @@ uint32_t portula_a2dp_rate_from_mcc(const esp_a2d_mcc_t *mcc);
 void portula_encoder_start(const esp_a2d_mcc_t *mcc);
 bool portula_encoder_stop(void);
 bool portula_encoder_running(void);
+/* True once, after the encoder asked for a stream restart (P-0071). */
+bool portula_encoder_take_restart(void);
 
 typedef struct {
     uint8_t kind;

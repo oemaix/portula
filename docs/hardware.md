@@ -70,7 +70,7 @@ Schematic `M144_Module_Audio_schematic_v10.pdf`. Codec ES8388. A STM32G030F6P6 s
 | ES8388 | ADC and DAC. Address is `001000` plus the AD0 strap. The product page states 0x10 | 0x10 |
 | STM32G030F6P6 | Jack and lamps. The protocol allows a new address, saved in the module's flash | 0x33, unless rewritten |
 
-Do not write that address, and do not write the module's flash, during bring-up. A flash write erases first and takes about 20 ms. The register sheet disagrees with itself: the headphone-insert bit and the CTIA/OMTP default are each stated both ways. Read the bit on the stack ([P-0053](pitfalls.md#p-0053-m144-register-sheet)).
+Register 0x00 on that STM32 is the microphone switch: 0 closes it, 1 opens it, and the sheet's default is 1. The image writes 1 when a read is not 1. It leaves the STM32 I2C address and the flash save register alone. A flash write erases first and takes about 20 ms. The register sheet disagrees with itself: the headphone-insert bit and the CTIA/OMTP default are each stated both ways. Read the bit on the stack ([P-0053](pitfalls.md#p-0053-m144-register-sheet)).
 
 The TRS jack is microphone only, into LIN1/RIN1. The TRRS jack is the headphone output, LOUT2/ROUT2, plus a microphone, LIN2/RIN2. CTIA and OMTP are the mux, not two GPIOs. There is no line-level input on this module ([P-0010](pitfalls.md#p-0010-jacks), [D-0014](decisions.md#d-0014-jacks)). Phase 1's 3.5 mm source on this stack is that microphone input.
 

@@ -8,6 +8,8 @@ if ! command -v gcc >/dev/null 2>&1; then
     exit 1
 fi
 
+sh test/l2cap-patch.sh
+
 gcc -std=gnu11 -Wall -Wextra -Werror \
     -Ilogic/include -Iui \
     -o test/portula-test \
