@@ -537,3 +537,9 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not wrap a captured level from the top to the bottom. Do not write the codec or NVS again when the step did not change.
 - **Why:** Next on a list wraps, so the previous stop comes around ([D-0007](decisions.md#d-0007-ui)). The level is a gain step. Wrapping it from the top writes the minimum gain at once, and a hold repeats that walk. The step stops at the end. A hold there does not write again.
+
+### P-0089 Sleep current
+
+- **Status:** Open
+- **Avoid:** Do not treat the ES8388 power-down row as the board's sleep current. Do not turn 1500 mAh divided by 0.6 mA into a runtime. Do not add a standby row to the phase 1 settings list. Do not wake deep sleep from KEY3 or KEY5.
+- **Why:** ES8388 Rev 5.0 section 8.5 lists power-down at 1.9 mW when DVDD, PVDD, and AVDD are 3.3 V. Divided by 3.3 V that is about 0.6 mA at the codec rails. The A1S specification V2.3 lists Deep-Sleep at 5 µA typical, at 3.3 V with the internal regulator. The kit V1.1 table reprints those radio rows and names a 5 V supply. NS4150C lists shutdown current as 1 µA typical and 10 µA maximum at 3.6 V with CTRL low, and this board has two of them. The buck, the charger on the cell, the flash, and the panel are outside those rows. 1500 mAh divided by 0.6 mA is 2500 hours, and that arithmetic assumes the codec is the whole load and the nameplate can be drawn. KEY1 is GPIO36, an RTC GPIO. KEY3 is GPIO19 and KEY5 is GPIO18. The measurement is [D-0022](decisions.md#d-0022-power-and-enclosure). The settings row is [D-0032](decisions.md#d-0032-standby).

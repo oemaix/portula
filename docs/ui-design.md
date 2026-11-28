@@ -104,6 +104,8 @@ Phase 1 has two entries.
 
 The chosen timeout is restored with the rest of the small state ([software](software.md)). After the timeout the backlight dims. Always on does not dim. The dim duty is not a measured current ([D-0022](decisions.md#d-0022-power-and-enclosure)).
 
+A standby row is open ([D-0032](decisions.md#d-0032-standby)). It is not a phase 1 entry. The three actions stay the only navigation ([P-0016](pitfalls.md#p-0016-one-navigation-model)).
+
 Phase 3 adds credential entry on this list. Wi-Fi is up only in a Wi-Fi mode ([P-0002](pitfalls.md#p-0002-one-radio)). The protocol stays [D-0025](decisions.md#d-0025-network-renderer).
 
 Jack standard and lamp brightness are not entries. The CTIA/OMTP default is unread ([P-0053](pitfalls.md#p-0053-m144-register-sheet)). The bottom-board lamps share the codec data pins ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)).

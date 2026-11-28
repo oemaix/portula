@@ -30,6 +30,10 @@ Line in sent to an AirPlay or DLNA listener. Portula is the sender. The protocol
 
 Not a numbered phase. It starts when the middle board exists. That board has to feed the ESP32 as I2S slave and has to include a DAC before phase 2 can be claimed on it ([D-0018](decisions.md#d-0018-atom-codec)). The one-button grammar maps the existing actions. It does not add a second UI model.
 
+## Later
+
+A settings row that puts the board into a low-power state is open ([D-0032](decisions.md#d-0032-standby)). The current drawn in that state is part of the power measurement ([D-0022](decisions.md#d-0022-power-and-enclosure)). The ES8388 power-down figure is not that current ([P-0089](pitfalls.md#p-0089-sleep-current)). This does not land in phase 1 ([P-0015](pitfalls.md#p-0015-phase-creep)).
+
 ## Standing rule
 
 A later phase does not land early ([P-0015](pitfalls.md#p-0015-phase-creep)).

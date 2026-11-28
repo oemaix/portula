@@ -27,7 +27,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0019](#d-0019-network-sender) | Undecided | AirPlay and DLNA roles for the line sender |
 | [D-0020](#d-0020-button-map) | Decided | KEY1 Back, KEY3 Next, KEY5 Activate |
 | [D-0021](#d-0021-palette) | Decided | The UI palette and one accent per mode |
-| [D-0022](#d-0022-power-and-enclosure) | Undecided | Measured power, case, approvals |
+| [D-0022](#d-0022-power-and-enclosure) | Undecided | Measured rail and sleep current, case, approvals |
 | [D-0023](#d-0023-remote) | Undecided | Git remote |
 | [D-0024](#d-0024-branch-and-commit-names) | Decided | Topic branches and commit subjects |
 | [D-0025](#d-0025-network-renderer) | Undecided | AirPlay and DLNA roles for the renderer |
@@ -37,6 +37,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0029](#d-0029-a1s-pin-probe) | Decided | Audio Kit pin probe is a default-off pass of this image |
 | [D-0030](#d-0030-core-pack) | Undecided | Which pack replaces the M5GO Bottom |
 | [D-0031](#d-0031-aac-heap-probe) | Decided | AAC heap probe is a default-off pass of this image |
+| [D-0032](#d-0032-standby) | Undecided | Whether Settings has a low-power row |
 
 ## Decided
 
@@ -231,8 +232,8 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0022 Power and enclosure
 
 - **Status:** Undecided
-- **Question:** The measured rail current, the one pack on each stack, the case, and whether any approval is in scope. The Core pack is [D-0030](#d-0030-core-pack).
-- **Blocks:** A closed case. It does not block a bench image ([P-0020](pitfalls.md#p-0020-brownout)).
+- **Question:** The measured rail current, the one pack on each stack, the case, and whether any approval is in scope. The rail current includes the draw from the cell, or from the 5 V inlet, while the board is in the low-power state left open by [D-0032](#d-0032-standby). The Core pack is [D-0030](#d-0030-core-pack). The codec power-down row is not this measurement ([P-0089](pitfalls.md#p-0089-sleep-current)).
+- **Blocks:** A closed case, and a standby row that quotes a runtime. It does not block a bench image ([P-0020](pitfalls.md#p-0020-brownout)).
 
 ### D-0023 Remote
 
@@ -251,3 +252,9 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Undecided
 - **Question:** Which one pack replaces the M5GO Bottom (A014) on the 2018.03 Core. A014 loads GPIO13, GPIO15, and GPIO34. With that bottom fitted, the Soundwear played a continuous noise, and the noise stopped after the bottom was removed. The two sheets read on 2026-11-28 leave those pins untied to a part: Base Bottom v1.1 (SKU C001-C2, 110 mAh on the page) and Base Dual 16340 (SKU A179, two 700 mAh cells on the page). Both cells land on bus pin 30 ([hardware](hardware.md)).
 - **Blocks:** Taking A014 out of the named stack, and deleting the load warning. It does not block the bench image on USB ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom), [P-0083](pitfalls.md#p-0083-replacement-pack), [D-0022](#d-0022-power-and-enclosure)).
+
+### D-0032 Standby
+
+- **Status:** Undecided
+- **Question:** Whether Settings gains a row that puts the running board into a low-power state, and what that state is. The working name is standby. The label is part of the question. The row would use Activate, inside the same three actions ([D-0007](#d-0007-ui), [P-0016](pitfalls.md#p-0016-one-navigation-model)). It is not a phase 1 entry. On the Audio Kit the rails stay up while a cell is connected, so this row is not the same as opening the cell ([hardware](hardware.md)). On the Core the red control is the IP5306 key. Deep sleep wakes from an RTC GPIO. KEY1 is GPIO36. KEY3 is GPIO19 and KEY5 is GPIO18, and those two are not RTC GPIOs. The current drawn in that state is [D-0022](#d-0022-power-and-enclosure). The datasheet rows are not that current ([P-0089](pitfalls.md#p-0089-sleep-current)).
+- **Blocks:** A standby control and any sleep entry in the image. It does not block phase 1 ([P-0015](pitfalls.md#p-0015-phase-creep)).
