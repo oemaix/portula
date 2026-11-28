@@ -12,7 +12,7 @@ Phase 1 adds these directories beside `main/`. `net/` waits for phase 3.
 | --- | --- | --- |
 | `logic` | Decisions the image and the host suite both call: names, peers, meter, keys, navigation, SBC and AAC codec bytes | Tasks, buses, pixels |
 | `main` | Profile, NVS init, start and stop of one mode | Pins, pixels, PCM |
-| `input` | Buttons to the four actions. A wake press while the backlight is dim is not an action | I2C device addresses, the codec |
+| `input` | Buttons to Back, Next, and Activate. A wake press while the backlight is dim is not an action | I2C device addresses, the codec |
 | `ui` | The screen stack and painting | I2S, Bluetooth, Wi-Fi, I2C |
 | `bridge` | Codec, I2S, A2DP source, and in phase 2 the A2DP sink | Widgets |
 | `probe` | The Audio Kit Figure 7 scan, and one AAC open on the Core Basic, when that bench switch is on | The board profile, an AAC endpoint, the product I2S path, the panel |

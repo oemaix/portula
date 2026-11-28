@@ -44,4 +44,4 @@ The listener selects the line-to-network mode. A receiver that speaks the chosen
 
 ### UC-07 Move and confirm
 
-Previous and Next move the focus. While a level is captured they step that level, and holding them repeats the step. Activate runs the focused stop. The same four actions cover every screen ([D-0007](decisions.md#d-0007-ui), [ui design](ui-design.md#actions)).
+Next moves the focus to the next stop and wraps, so the previous stop comes around. While a level is captured, Next steps that level up and stops at the top, and holding Next repeats the step until the top ([P-0088](pitfalls.md#p-0088-level-rail)). Activate runs the focused stop. Back leaves the screen or the capture. These three actions cover every screen ([D-0007](decisions.md#d-0007-ui), [ui design](ui-design.md#actions)).

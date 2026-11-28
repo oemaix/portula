@@ -9,7 +9,7 @@ Status: baseline · 2026-11-23
 | FR-01 | Phase 1 sends 3.5 mm input audio to one paired A2DP sink. |
 | FR-02 | Phase 1 can discover sinks and connect to the one the listener activates. |
 | FR-03 | The screen shows the mode and whether the link is up. |
-| FR-04 | Previous, Next, Activate, and Back are the only navigation actions. |
+| FR-04 | Back, Next, and Activate are the only navigation actions. Next wraps. |
 | FR-05 | Phase 1 is finishable with the buttons and the screen. No host tool is required to pair. |
 | FR-06 | Phase 2 plays one A2DP source on the 3.5 mm output. |
 | FR-07 | Phase 3 plays one AirPlay or DLNA stream on the 3.5 mm output. The protocol choice is [D-0025](decisions.md#d-0025-network-renderer). |

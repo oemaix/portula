@@ -97,6 +97,7 @@
 #define PORTULA_NVS_NEW_VERSION 0x1110
 
 typedef enum {
+    /* Not a face button. The list wraps forward. */
     PORTULA_ACTION_PREVIOUS = 1,
     PORTULA_ACTION_NEXT,
     PORTULA_ACTION_ACTIVATE,
@@ -264,6 +265,8 @@ void portula_downmix(const int16_t *stereo, int16_t *mono, int frames);
 void portula_zero_pcm(int16_t *stereo, int frames);
 
 int portula_clamp_level(int step, int max_step);
+int portula_step_level(int step, int delta, int max_step);
+portula_action_t portula_face_action(int index);
 uint8_t portula_cycle_backlight(uint8_t value);
 int64_t portula_dim_after_us(uint8_t backlight);
 const char *portula_backlight_name(uint8_t value);

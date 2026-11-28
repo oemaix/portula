@@ -18,7 +18,7 @@ Status: baseline · 2026-11-25
 | Core Basic stack | M5 Core Basic PCB 2018.03, plus Module Audio (M144) and the M5GO Bottom (A014). The panel is the TN panel from before 2019.7. Replacing that bottom is open ([D-0030](decisions.md#d-0030-core-pack)). |
 | A1S kit | Ai-Thinker ESP32-Audio-Kit V2.2. The module is an ESP32-A1S with an ES8388. The screen is the Waveshare 2.4inch LCD Module, an ILI9341 ([D-0026](decisions.md#d-0026-audio-kit-screen)). |
 | Atom Lite stack | M5 Atom Lite, a codec board, and the M5 Atomic Battery Base. Not the first hardware. |
-| Action | Previous, Next, Activate, or Back. Buttons and the screen emit these ([D-0007](decisions.md#d-0007-ui)). |
+| Action | Back, Next, or Activate. The left mark is Back, the down mark is Next, and the circle is Activate ([D-0007](decisions.md#d-0007-ui)). |
 | Snapshot | The status the bridge publishes for the screen: mode, link, a short label, and the small home-screen readings. It does not carry PCM. |
 | SBC | The A2DP codec that has to work. |
 | AAC | The A2DP source codec when the sink accepts MPEG-4 AAC LC at 44.1 kHz or 48 kHz. SBC is the other stream. A linked encoder is not a passed session. |

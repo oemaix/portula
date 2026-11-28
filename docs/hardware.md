@@ -106,7 +106,7 @@ Module13.2 Battery (SKU M120, 1500 mAh on the product page) and Module Battery (
 
 ### Still open on this stack
 
-The face buttons are A previous, B activate, a long press on B is Back, and C is Next ([ui design](ui-design.md#actions)). Scan I2C on the assembled stack before a driver trusts 0x75, 0x10, or 0x33 ([P-0013](pitfalls.md#p-0013-i2c)).
+The face buttons are A back, B next, and C open ([ui design](ui-design.md#actions)). Scan I2C on the assembled stack before a driver trusts 0x75, 0x10, or 0x33 ([P-0013](pitfalls.md#p-0013-i2c)).
 
 ## ESP32-A1S kit
 
@@ -255,7 +255,7 @@ The ILI9341 pin table calls CSX active low and says the pin can be permanently f
 
 ### Still open on this kit
 
-The I2C label on this kit is the second one: SDA GPIO33, SCL GPIO32, address `0x10`. The bit clock measured on this kit is GPIO27. With the ADC powered, the codec toggled GPIO25 682 times, so the word clock is GPIO25. With the ESP32 driving those clocks, the 2026-11-28 count moved GPIO35, so ASDOUT is that pin. The screen cable is recorded above, including RST on the header reset pin. What still closes phase 2 is the panel driver accepting CS held at ground on this 4-wire link, and a run of line-to-Bluetooth and Bluetooth-to-the-jack ([D-0017](decisions.md#d-0017-a1s-kit), [D-0003](decisions.md#d-0003-boards), [P-0084](pitfalls.md#p-0084-cs-tied-low)). The profile symbols stay unset ([P-0062](pitfalls.md#p-0062-a1s-pin-probe)). The key map is KEY1 Previous, KEY3 Activate with a long press as Back, and KEY5 Next ([D-0020](decisions.md#d-0020-button-map)). KEY5 is GPIO18. KEY6 is GPIO5 and is DC on this cable, and KEY4 is GPIO23 and is DIN. A press on either grounds that wire. GPIO21 low shuts both NS4150C amplifiers down and, with R6 removed, holds the backlight off.
+The I2C label on this kit is the second one: SDA GPIO33, SCL GPIO32, address `0x10`. The bit clock measured on this kit is GPIO27. With the ADC powered, the codec toggled GPIO25 682 times, so the word clock is GPIO25. With the ESP32 driving those clocks, the 2026-11-28 count moved GPIO35, so ASDOUT is that pin. The screen cable is recorded above, including RST on the header reset pin. What still closes phase 2 is the panel driver accepting CS held at ground on this 4-wire link, and a run of line-to-Bluetooth and Bluetooth-to-the-jack ([D-0017](decisions.md#d-0017-a1s-kit), [D-0003](decisions.md#d-0003-boards), [P-0084](pitfalls.md#p-0084-cs-tied-low)). The profile symbols stay unset ([P-0062](pitfalls.md#p-0062-a1s-pin-probe)). The key map is KEY1 Back, KEY3 Next, and KEY5 Activate ([D-0020](decisions.md#d-0020-button-map)). KEY5 is GPIO18. KEY6 is GPIO5 and is DC on this cable, and KEY4 is GPIO23 and is DIN. A press on either grounds that wire. GPIO21 low shuts both NS4150C amplifiers down and, with R6 removed, holds the backlight off.
 
 ## Atom Lite stack
 

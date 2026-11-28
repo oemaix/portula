@@ -10,28 +10,27 @@ The Core Basic layout below was set on 2026-11-24. A scratch note is not a secon
 
 | Action | Role |
 | --- | --- |
-| Previous | Move focus to the previous stop, or step a captured level down |
-| Next | Move focus to the next stop, or step a captured level up |
-| Activate | Run the focused stop |
 | Back | Leave the current capture or screen. On the root screen, with no capture, do nothing visible |
+| Next | Move focus to the next stop. The list wraps, so the previous stop is the one that comes around. While a level is captured, step it up and stop at the top. Holding Next repeats that step until the top ([P-0088](pitfalls.md#p-0088-level-rail)) |
+| Activate | Run the focused stop. Open, OK, and confirm are this action |
 
-Every input path emits these four. A button does not call the codec, I2S, or the radio ([P-0017](pitfalls.md#p-0017-ui-seam)). `input` translates presses. `ui` owns the stack. A bridge command leaves `ui` only when the focused stop is a bridge control ([software](software.md)).
+Every input path emits these three. A button does not call the codec, I2S, or the radio ([P-0017](pitfalls.md#p-0017-ui-seam)). `input` translates presses. `ui` owns the stack. A bridge command leaves `ui` only when the focused stop is a bridge control ([software](software.md)).
 
-On the Core Basic face, A is Previous, B is Activate, and C is Next. A is GPIO39, B is GPIO38, and C is GPIO37. Back is a long press on B.
+On the Core Basic face, A is Back, B is Next, and C is Activate. A is GPIO39, B is GPIO38, and C is GPIO37.
 
-The Audio Kit uses the same three roles: KEY1 is Previous, KEY3 is Activate, and a long press on KEY3 is Back. KEY5 is Next ([D-0020](decisions.md#d-0020-button-map)). KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. The kit profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) assigns that profile. Do not copy the Core2 wheel, the touch thirds, or the HMI side keys onto these boards ([P-0011](pitfalls.md#p-0011-foreign-pins)).
+The Audio Kit uses the same three roles: KEY1 is Back, KEY3 is Next, and KEY5 is Activate ([D-0020](decisions.md#d-0020-button-map)). KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. The kit profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) assigns that profile. Do not copy the Core2 wheel, the touch thirds, or the HMI side keys onto these boards ([P-0011](pitfalls.md#p-0011-foreign-pins)).
 
-A press released before 750 ms is short and runs on release. A press held to 750 ms is long, runs at that moment, and does not also run the short action. While a level is captured, holding Previous or Next repeats the step. That hold stays on the level. It is not a second Back, and it is not a private shortcut to another screen ([P-0016](pitfalls.md#p-0016-one-navigation-model)).
+A press runs on release. While a level is captured, holding Next repeats the step. That hold stays on the level. It is not Back, and it is not a private shortcut to another screen ([P-0016](pitfalls.md#p-0016-one-navigation-model)).
 
 When the backlight is dim, the first press of any key only restores it. That press is not an action.
 
-The soft-key bar names the short action over the key that emits it. The long-press name is shown only for Back.
+The soft-key bar shows one mark over each key. The marks do not change with the screen.
 
-| Screen | Previous (A) | Activate (B) | Next (C) | Back (long B) |
-| --- | --- | --- | --- | --- |
-| Home, browsing | Previous stop | Open the focused stop | Next stop | Nothing visible |
-| Home, level captured | Step down, hold repeats | Mute, or play/pause on a receive mode | Step up, hold repeats | Return to browsing |
-| Menu, Devices, Settings | Previous row | Run the focused row | Next row | Previous screen |
+| Key | Mark | Action |
+| --- | --- | --- |
+| A, left | Triangle pointing left | Back |
+| B, middle | Triangle pointing down | Next |
+| C, right | Circle | Activate |
 
 ## Palette
 
@@ -60,7 +59,7 @@ The Core Basic panel is three zones.
 | --- | --- | --- | --- |
 | Status | 0–27 | 28 px | Mode pill on the left. Jack and radio marks when the snapshot has them. Battery icon on the right |
 | Body | 28–203 | 176 px | Flow banner, peer card, meter, level bar. Browsing focus stops on the banner, the card, and the level |
-| Soft keys | 204–239 | 36 px | Three columns over A, B, and C. Short-press label, then the Back label under B |
+| Soft keys | 204–239 | 36 px | Three columns over A, B, and C. A left triangle, a down triangle, and a circle |
 
 Inside the body, the banner sits high, then the card, then the meter, then the level bar. One stop is focused. The focused stop is what Activate runs.
 
@@ -74,7 +73,7 @@ Home is the root screen.
 
 Browsing focus moves through the flow banner, the peer card, and the level bar. Activate on the banner opens the menu. Activate on the card opens Devices. Activate on the level captures it. Back from that capture returns to browsing and leaves the screen where it is ([use cases](use-cases.md#uc-03-leave-a-screen)).
 
-Phase 1 is line to Bluetooth. The banner reads the jack toward Bluetooth. The card names the sink, or that no sink is connected. The level is input gain. The captured labels are gain down, mute, and gain up. Mute is a bridge command. The step size is whatever the codec driver exposes. The screen does not invent a decibel table. A clip mark uses the warning color when the snapshot says the input peaked. The link line is what says whether audio is up ([UC-04](use-cases.md#uc-04-see-that-nothing-is-playing)).
+Phase 1 is line to Bluetooth. The banner reads the jack toward Bluetooth. The card names the sink, or that no sink is connected. The level is input gain. While it is captured, its frame is two solid pixels, Next steps it up and stops at the top, and holding Next repeats that step until the top ([P-0088](pitfalls.md#p-0088-level-rail)). Activate mutes. Mute is a bridge command. The step size is whatever the codec driver exposes. The screen does not invent a decibel table. A clip mark uses the warning color when the snapshot says the input peaked. The link line is what says whether audio is up ([UC-04](use-cases.md#uc-04-see-that-nothing-is-playing)).
 
 A jack mark is drawn only from the snapshot. Phase 1 cares about the input jack. Phase 2 cares about the output jack. The STM32 insert bit is not coded from the disputed sheet ([P-0053](pitfalls.md#p-0053-m144-register-sheet)). An absent jack is not described as a link.
 
@@ -113,7 +112,7 @@ Jack standard and lamp brightness are not entries. The CTIA/OMTP default is unre
 
 Phase 2 uses this home for Bluetooth to the jack. The phone is the card, the level is output volume, and Activate on the captured level is play/pause. A track title goes in the short label when the stack has one. Phase 3 uses the same receive shape: the card carries the address and the protocol once [D-0025](decisions.md#d-0025-network-renderer) chooses it. Phase 4 uses the phase 1 shape, with the listener on the card. The session on the card is 16-bit stereo PCM at 44.1 kHz or 48 kHz ([D-0006](decisions.md#d-0006-pcm), [P-0050](pitfalls.md#p-0050-renderer-before-sender)).
 
-The same four actions cover those screens. Elaboration is density and feedback on this grid ([P-0016](pitfalls.md#p-0016-one-navigation-model)).
+The same three actions cover those screens. Elaboration is density and feedback on this grid ([P-0016](pitfalls.md#p-0016-one-navigation-model)).
 
 ## Painting
 
@@ -131,4 +130,4 @@ Module lamps and the Atom Lite RGB stay off. The ten lamps on the M5GO Bottom st
 
 ## Atom Lite
 
-When that board exists, it maps the same four actions onto one button and the LED. It does not grow a private menu model, and it does not use this 320×240 grid.
+When that board exists, it maps the same three actions onto one button and the LED. It does not grow a private menu model, and it does not use this 320×240 grid.

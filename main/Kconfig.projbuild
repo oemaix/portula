@@ -50,28 +50,31 @@ config PORTULA_AAC_HEAP_PROBE
 comment "Pins are -1, and the codec address is 0x00, unless this profile's decision has closed them. A closed value still does not open a bus until the scan sees the part."
 
 config PORTULA_GPIO_BTN_PREV
-    int "Previous button GPIO (Core face A)"
+    int "Left button GPIO, Back (Core face A)"
     range -1 39
     default 39 if PORTULA_BOARD_CORE_BASIC
     default -1
     help
-        Core Basic face A. Input-only. Long press is not Back.
+        Core Basic face A. Input-only. The mark is a triangle pointing left.
+        This key is Back.
 
 config PORTULA_GPIO_BTN_ACTIVATE
-    int "Activate button GPIO (Core face B)"
+    int "Middle button GPIO, Next (Core face B)"
     range -1 39
     default 38 if PORTULA_BOARD_CORE_BASIC
     default -1
     help
-        Core Basic face B. A hold of 750 ms is Back.
+        Core Basic face B. The mark is a triangle pointing down.
+        This key is Next. The list wraps.
 
 config PORTULA_GPIO_BTN_NEXT
-    int "Next button GPIO (Core face C)"
+    int "Right button GPIO, Open (Core face C)"
     range -1 39
     default 37 if PORTULA_BOARD_CORE_BASIC
     default -1
     help
-        Core Basic face C.
+        Core Basic face C. The mark is a circle.
+        This key is Open, OK, and confirm.
 
 config PORTULA_GPIO_LCD_MOSI
     int "Panel MOSI"

@@ -103,8 +103,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0016 One navigation model
 
 - **Status:** Open
-- **Avoid:** Do not add touch or a per-screen shortcut that bypasses Previous, Next, Activate, and Back.
-- **Why:** [D-0007](decisions.md#d-0007-ui). A second model drifts the moment a screen is added. A long press may later be how three keys cover four actions, and that binding is [D-0020](decisions.md#d-0020-button-map), not a private shortcut.
+- **Avoid:** Do not add touch, a Previous key, or a per-screen shortcut that bypasses Back, Next, and Activate.
+- **Why:** [D-0007](decisions.md#d-0007-ui). A second model drifts the moment a screen is added. Next wraps, so the previous stop is reached by continuing. Back is the left key. That binding is [D-0020](decisions.md#d-0020-button-map), not a long press and not a private shortcut.
 
 ### P-0017 UI seam
 
@@ -158,7 +158,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not connect to the first discoverable rendering device. Do not answer pairing with PIN `1234` or with SSP Just Works and call that the product.
-- **Why:** Postern did that because the Stamp Pico has no display. The first Portula boards have a screen. The listener activates a row ([UC-02](use-cases.md#uc-02-pair-headphones)). The Atom Lite has no screen. Its pairing stays inside the same four actions when that board is in scope, and it is not designed by copying the open PIN.
+- **Why:** Postern did that because the Stamp Pico has no display. The first Portula boards have a screen. The listener activates a row ([UC-02](use-cases.md#uc-02-pair-headphones)). The Atom Lite has no screen. Its pairing stays inside the same three actions when that board is in scope, and it is not designed by copying the open PIN.
 
 ### P-0026 Grove 5 V
 
@@ -531,3 +531,9 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not leave the I2S DMA at 6 buffers of 128 frames once AAC is a source codec. Do not throw away samples a short read already copied. Do not put the SBC frame buffers on the AAC encoder stack.
 - **Why:** 6×128 frames is 768 samples, about 17 ms at 44.1 kHz. One AAC frame is 1024 samples, about 23 ms, and the encode runs while the DMA keeps filling. The queue is 16 buffers, 2048 samples, about 46 ms at 44.1 kHz. A short read keeps the bytes it copied and fills the tail with silence. The SBC buffers live in their own function, so the AAC call does not hold them on the stack ([P-0086](#p-0086-aac-source)).
+
+### P-0088 Level rail
+
+- **Status:** Open
+- **Avoid:** Do not wrap a captured level from the top to the bottom. Do not write the codec or NVS again when the step did not change.
+- **Why:** Next on a list wraps, so the previous stop comes around ([D-0007](decisions.md#d-0007-ui)). The level is a gain step. Wrapping it from the top writes the minimum gain at once, and a hold repeats that walk. The step stops at the end. A hold there does not write again.

@@ -29,5 +29,5 @@ void portula_input_start(portula_input_cb_t on_action, portula_wake_cb_t on_wake
 /* While dimmed, the next press only wakes the backlight. */
 void portula_input_set_dimmed(bool dimmed);
 
-/* While captured, holding Previous or Next repeats the step. */
+/* While captured, holding Next repeats the step. */
 void portula_input_set_level_captured(bool captured);

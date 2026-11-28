@@ -54,7 +54,6 @@ static bool s_dim;
 static int64_t s_active_us;
 static portula_snapshot_t s_shown;
 static bool s_painted;
-static bool s_pair_keys;
 static int s_forget_peer = -1;
 
 static void on_action(portula_action_t action, void *ctx)
@@ -174,52 +173,57 @@ static const char *rate_name(uint32_t hz)
     return portula_rate_name(hz);
 }
 
+static void mark_left(int cx, int cy, uint16_t color)
+{
+    const int h = 6;
+    const int w = 12;
+    int right = cx + w / 2;
+    for (int dy = -h; dy <= h; dy++) {
+        int dist = dy < 0 ? -dy : dy;
+        int span = w * (h - dist) / h;
+        if (span < 1) {
+            span = 1;
+        }
+        portula_panel_fill(right - span, cy + dy, span, 1, color);
+    }
+}
+
+static void mark_down(int cx, int cy, uint16_t color)
+{
+    const int h = 12;
+    const int w = 13;
+    int top = cy - h / 2;
+    for (int row = 0; row < h; row++) {
+        int span = w * (h - 1 - row) / (h - 1);
+        if (span < 1) {
+            span = 1;
+        }
+        portula_panel_fill(cx - span / 2, top + row, span, 1, color);
+    }
+}
+
+static void mark_circle(int cx, int cy, uint16_t color)
+{
+    const int r = 6;
+    for (int dy = -r; dy <= r; dy++) {
+        int dx = 0;
+        while ((dx + 1) * (dx + 1) + dy * dy <= r * r) {
+            dx++;
+        }
+        portula_panel_fill(cx - dx, cy + dy, dx * 2 + 1, 1, color);
+    }
+}
+
 static void paint_soft_keys(void)
 {
-    const char *prev = "Prev";
-    const char *act = "Open";
-    const char *next = "Next";
-    const char *back = "Back";
-    if (s_pair_keys) {
-        prev = NULL;
-        act = "Yes";
-        next = NULL;
-    } else if (s_screen == PORTULA_SCREEN_HOME && !s_captured) {
-        back = NULL;
-    } else if (s_screen == PORTULA_SCREEN_HOME && s_captured) {
-        prev = "Down";
-        act = "Mute";
-        next = "Up";
-    } else if (s_screen == PORTULA_SCREEN_DEVICES) {
-        int row = portula_device_row(s_focus, portula_bridge_copy_peers(NULL, 0));
-        if (row == PORTULA_DEV_SEARCH) {
-            act = "Search";
-        } else if (row == PORTULA_DEV_FORGET || row == PORTULA_DEV_CLEAR) {
-            act = "Run";
-        }
-    } else if (s_screen == PORTULA_SCREEN_DIAG) {
-        prev = NULL;
-        act = NULL;
-        next = NULL;
-    }
+    int cy = SOFT_Y + 18;
     portula_panel_fill(0, SOFT_Y, SCREEN_W, 36, COL_BG);
     portula_panel_fill(0, SOFT_Y, SCREEN_W, 1, COL_DIVIDER);
     portula_panel_fill(106, SOFT_Y, 1, 36, COL_DIVIDER);
     portula_panel_fill(213, SOFT_Y, 1, 36, COL_DIVIDER);
-    const char *labels[3] = {prev, act, next};
-    const int origin[3] = {0, 107, 214};
-    for (int i = 0; i < 3; i++) {
-        if (labels[i] == NULL) {
-            continue;
-        }
-        int width = (int)strlen(labels[i]) * 8;
-        int x = origin[i] + (106 - width) / 2;
-        text_at(x, SOFT_Y + 6, 100, labels[i], COL_TEXT, COL_BG);
-    }
-    if (back != NULL) {
-        int width = (int)strlen(back) * 8;
-        text_at(107 + (106 - width) / 2, SOFT_Y + 20, 100, back, COL_SECOND, COL_BG);
-    }
+    mark_left(53, cy, COL_TEXT);
+    mark_down(160, cy, COL_TEXT);
+    mark_circle(267, cy, COL_TEXT);
 }
 
 static void paint_status(const portula_snapshot_t *snap)
@@ -264,6 +268,11 @@ static void paint_home_edge(int index, bool focused)
     int h = 0;
     home_stop(index, &y, &h);
     outline(4, y, 312, h, focused ? COL_ACCENT : COL_DIVIDER);
+    if (index == 2) {
+        /* The second stroke sits on the inside edge, so a capture is two solid pixels. */
+        uint16_t inner = (focused && s_captured) ? COL_ACCENT : COL_SURFACE;
+        outline(5, y + 1, 310, h - 2, inner);
+    }
 }
 
 static void paint_home(const portula_snapshot_t *snap)
@@ -434,7 +443,7 @@ static void paint_pair(const portula_snapshot_t *snap)
     text_at(8, 48, 280, "Compare", COL_SECOND, COL_BG);
     portula_format_pairing_code(line, sizeof(line), snap->pairing_code);
     text_at(8, 80, 280, line, COL_TEXT, COL_BG);
-    text_at(8, 112, 280, "Yes accepts. Back rejects.", COL_SECOND, COL_BG);
+    text_at(8, 112, 280, "Circle accepts. Left mark rejects.", COL_SECOND, COL_BG);
 }
 
 static uint32_t s_diag_free;
@@ -484,7 +493,6 @@ static void paint_diag(void)
 
 static void paint_all(const portula_snapshot_t *snap)
 {
-    s_pair_keys = snap->pairing;
     paint_status(snap);
     if (snap->pairing) {
         paint_pair(snap);
@@ -629,17 +637,13 @@ static void ui_task(void *arg)
             apply_action(action);
             if (before != s_screen) {
                 s_painted = false;
-            } else if (s_painted && (focus != s_focus || captured != s_captured)) {
+            } else if (s_painted && focus != s_focus) {
                 /* A key moves the focus. Repaint that edge, not the whole body (P-0061). */
                 portula_snapshot_t live;
                 portula_bridge_copy_snapshot(&live);
-                if (captured != s_captured) {
-                    s_pair_keys = live.pairing;
-                    paint_soft_keys();
-                }
-                if (focus != s_focus) {
-                    paint_focus_move(&live, focus);
-                }
+                paint_focus_move(&live, focus);
+            } else if (s_painted && captured != s_captured && s_screen == PORTULA_SCREEN_HOME) {
+                paint_home_edge(2, s_focus == 2);
             }
         }
 

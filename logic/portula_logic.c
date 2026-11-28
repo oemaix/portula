@@ -372,6 +372,25 @@ int portula_clamp_level(int step, int max_step)
     return step;
 }
 
+int portula_step_level(int step, int delta, int max_step)
+{
+    return portula_clamp_level(step + delta, max_step);
+}
+
+portula_action_t portula_face_action(int index)
+{
+    switch (index) {
+    case 0:
+        return PORTULA_ACTION_BACK;
+    case 1:
+        return PORTULA_ACTION_NEXT;
+    case 2:
+        return PORTULA_ACTION_ACTIVATE;
+    default:
+        return 0;
+    }
+}
+
 uint8_t portula_cycle_backlight(uint8_t value)
 {
     return (uint8_t)((value + 1) % 3);
@@ -481,10 +500,7 @@ void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing
         return;
     }
     if (nav->screen == PORTULA_SCREEN_HOME && nav->captured) {
-        if (action == PORTULA_ACTION_PREVIOUS) {
-            nav->cmd = PORTULA_NAV_LEVEL;
-            nav->level_delta = -1;
-        } else if (action == PORTULA_ACTION_NEXT) {
+        if (action == PORTULA_ACTION_NEXT) {
             nav->cmd = PORTULA_NAV_LEVEL;
             nav->level_delta = 1;
         } else if (action == PORTULA_ACTION_ACTIVATE) {
@@ -505,9 +521,8 @@ void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing
         return;
     }
     int count = portula_nav_rows(nav->screen, peer_count);
-    if (action == PORTULA_ACTION_PREVIOUS || action == PORTULA_ACTION_NEXT) {
-        int dir = action == PORTULA_ACTION_PREVIOUS ? -1 : 1;
-        nav->focus = wrap_index(nav->focus, count, dir);
+    if (action == PORTULA_ACTION_NEXT) {
+        nav->focus = wrap_index(nav->focus, count, 1);
         if (nav->screen == PORTULA_SCREEN_DEVICES &&
             portula_device_row(nav->focus, peer_count) == PORTULA_DEV_PEER) {
             nav->peer_index = nav->focus - 1;
@@ -597,16 +612,7 @@ portula_key_out_t portula_key_poll(portula_key_state_t *key, bool pressed, int64
     if (!pressed || key->swallow) {
         return PORTULA_KEY_NONE;
     }
-    if (key->action == PORTULA_ACTION_ACTIVATE && !key->long_sent &&
-        now - key->down_at >= PORTULA_LONG_US) {
-        key->long_sent = true;
-        if (emitted != NULL) {
-            *emitted = PORTULA_ACTION_BACK;
-        }
-        return PORTULA_KEY_EMIT;
-    }
-    if (captured && !key->long_sent &&
-        (key->action == PORTULA_ACTION_PREVIOUS || key->action == PORTULA_ACTION_NEXT) &&
+    if (captured && !key->long_sent && key->action == PORTULA_ACTION_NEXT &&
         now >= key->next_repeat) {
         key->repeated = true;
         key->next_repeat = now + PORTULA_REPEAT_NEXT_US;

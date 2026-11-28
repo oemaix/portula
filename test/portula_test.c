@@ -229,6 +229,10 @@ static void test_level_backlight_and_labels(void)
     CHECK(portula_clamp_level(-3, 8) == 0);
     CHECK(portula_clamp_level(4, 8) == 4);
     CHECK(portula_clamp_level(9, 8) == 8);
+    CHECK(portula_step_level(4, 1, 8) == 5);
+    CHECK(portula_step_level(8, 1, 8) == 8);
+    CHECK(portula_step_level(0, -1, 8) == 0);
+    CHECK(portula_step_level(0, 1, 0) == 0);
     CHECK(portula_cycle_backlight(PORTULA_BACKLIGHT_30S) == PORTULA_BACKLIGHT_60S);
     CHECK(portula_cycle_backlight(PORTULA_BACKLIGHT_60S) == PORTULA_BACKLIGHT_ALWAYS);
     CHECK(portula_cycle_backlight(PORTULA_BACKLIGHT_ALWAYS) == PORTULA_BACKLIGHT_30S);
@@ -277,15 +281,19 @@ static void test_navigation(void)
     portula_nav_apply(&nav, PORTULA_ACTION_NEXT, false, 0, false);
     CHECK(nav.focus == 0);
     portula_nav_apply(&nav, PORTULA_ACTION_PREVIOUS, false, 0, false);
-    CHECK(nav.focus == 2);
+    CHECK(nav.focus == 0);
+    CHECK(nav.cmd == PORTULA_NAV_NONE);
 
+    nav.focus = 2;
     portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 0, false);
     CHECK(nav.captured);
     CHECK(nav.screen == PORTULA_SCREEN_HOME);
     portula_nav_apply(&nav, PORTULA_ACTION_NEXT, false, 0, false);
     CHECK(nav.cmd == PORTULA_NAV_LEVEL && nav.level_delta == 1);
     portula_nav_apply(&nav, PORTULA_ACTION_PREVIOUS, false, 0, false);
-    CHECK(nav.level_delta == -1);
+    CHECK(nav.cmd == PORTULA_NAV_NONE);
+    CHECK(nav.level_delta == 0);
+    CHECK(nav.captured);
     portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 0, false);
     CHECK(nav.cmd == PORTULA_NAV_MUTE);
     CHECK(nav.captured);
@@ -392,15 +400,23 @@ static void test_keys(void)
 
     key = key_of(PORTULA_ACTION_ACTIVATE);
     CHECK(portula_key_poll(&key, true, 0, false, false, &emitted) == PORTULA_KEY_NONE);
-    CHECK(portula_key_poll(&key, true, PORTULA_LONG_US, false, false, &emitted) == PORTULA_KEY_EMIT);
-    CHECK(emitted == PORTULA_ACTION_BACK);
-    CHECK(portula_key_poll(&key, false, PORTULA_LONG_US + 10, false, false, &emitted) == PORTULA_KEY_NONE);
+    CHECK(portula_key_poll(&key, true, PORTULA_LONG_US, false, false, &emitted) == PORTULA_KEY_NONE);
+    CHECK(portula_key_poll(&key, false, PORTULA_LONG_US + 10, false, false, &emitted) == PORTULA_KEY_EMIT);
+    CHECK(emitted == PORTULA_ACTION_ACTIVATE);
 
-    key = key_of(PORTULA_ACTION_PREVIOUS);
+    CHECK(portula_face_action(0) == PORTULA_ACTION_BACK);
+    CHECK(portula_face_action(1) == PORTULA_ACTION_NEXT);
+    CHECK(portula_face_action(2) == PORTULA_ACTION_ACTIVATE);
+    CHECK(portula_face_action(0) != PORTULA_ACTION_PREVIOUS);
+    CHECK(portula_face_action(1) != PORTULA_ACTION_PREVIOUS);
+    CHECK(portula_face_action(2) != PORTULA_ACTION_PREVIOUS);
+    CHECK(portula_face_action(3) == 0);
+
+    key = key_of(portula_face_action(0));
     CHECK(portula_key_poll(&key, true, 0, false, false, &emitted) == PORTULA_KEY_NONE);
     CHECK(portula_key_poll(&key, true, PORTULA_LONG_US + PORTULA_REPEAT_FIRST_US, false, false, &emitted) == PORTULA_KEY_NONE);
     CHECK(portula_key_poll(&key, false, PORTULA_LONG_US + PORTULA_REPEAT_FIRST_US, false, false, &emitted) == PORTULA_KEY_EMIT);
-    CHECK(emitted == PORTULA_ACTION_PREVIOUS);
+    CHECK(emitted == PORTULA_ACTION_BACK);
 
     key = key_of(PORTULA_ACTION_NEXT);
     CHECK(portula_key_poll(&key, true, 0, false, true, &emitted) == PORTULA_KEY_NONE);

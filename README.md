@@ -71,7 +71,7 @@ test/                       host suite (`test/run`)
 CMakeLists.txt              ESP-IDF project entry
 sdkconfig.defaults          ESP32 target, Bluetooth, the large app partition
 main/                       profile, NVS init, start of one mode
-input/                      face buttons to the four actions
+input/                      face buttons to Back, Next, and Activate
 ui/                         panel and the screen stack
 bridge/                     codec, I2S, A2DP source
 docs/                       specification

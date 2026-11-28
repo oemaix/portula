@@ -574,7 +574,12 @@ static void handle(const bridge_msg_t *msg)
                 snap_unlock();
                 break;
             }
-            int step = portula_clamp_level((int)s_snap.level_step + msg->level_delta, (int)s_snap.level_max);
+            int cur = (int)s_snap.level_step;
+            int step = portula_step_level(cur, msg->level_delta, (int)s_snap.level_max);
+            if (step == cur) {
+                snap_unlock();
+                break;
+            }
             s_snap.level_step = (uint8_t)step;
             snap_unlock();
             portula_codec_set_gain((uint8_t)step);

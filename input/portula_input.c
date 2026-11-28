@@ -94,12 +94,13 @@ void portula_input_start(portula_input_cb_t on_action, portula_wake_cb_t on_wake
     s_on_wake = on_wake;
     s_ctx = ctx;
 
+    /* Face A is the left key, B the middle key, C the right key. */
     s_keys[0].gpio = CONFIG_PORTULA_GPIO_BTN_PREV;
-    s_keys[0].state.action = PORTULA_ACTION_PREVIOUS;
+    s_keys[0].state.action = portula_face_action(0);
     s_keys[1].gpio = CONFIG_PORTULA_GPIO_BTN_ACTIVATE;
-    s_keys[1].state.action = PORTULA_ACTION_ACTIVATE;
+    s_keys[1].state.action = portula_face_action(1);
     s_keys[2].gpio = CONFIG_PORTULA_GPIO_BTN_NEXT;
-    s_keys[2].state.action = PORTULA_ACTION_NEXT;
+    s_keys[2].state.action = portula_face_action(2);
 
     bool ready = true;
     for (int i = 0; i < 3; i++) {

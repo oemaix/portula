@@ -12,7 +12,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0004](#d-0004-one-image) | Decided | One image, one board profile, one radio mode |
 | [D-0005](#d-0005-framework) | Decided | C on ESP-IDF v6.1 through this nixpkgs pin |
 | [D-0006](#d-0006-pcm) | Decided | 16-bit stereo, 44.1 or 48 kHz, SBC first |
-| [D-0007](#d-0007-ui) | Decided | Four actions, buttons and a screen, no touch yet |
+| [D-0007](#d-0007-ui) | Decided | Three actions, buttons and a screen, no touch yet |
 | [D-0008](#d-0008-seam) | Decided | Commands and one snapshot between UI and bridge |
 | [D-0009](#d-0009-phases) | Decided | The phase split in the roadmap |
 | [D-0010](#d-0010-license) | Decided | Apache License 2.0 |
@@ -25,7 +25,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit ASDOUT is GPIO35. CS at ground and the audio run stay open |
 | [D-0018](#d-0018-atom-codec) | Undecided | Atom Lite codec, which must include a DAC |
 | [D-0019](#d-0019-network-sender) | Undecided | AirPlay and DLNA roles for the line sender |
-| [D-0020](#d-0020-button-map) | Decided | KEY1 Previous, KEY3 Activate, KEY5 Next |
+| [D-0020](#d-0020-button-map) | Decided | KEY1 Back, KEY3 Next, KEY5 Activate |
 | [D-0021](#d-0021-palette) | Decided | The UI palette and one accent per mode |
 | [D-0022](#d-0022-power-and-enclosure) | Undecided | Measured power, case, approvals |
 | [D-0023](#d-0023-remote) | Undecided | Git remote |
@@ -85,8 +85,8 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0007 UI
 
 - **Status:** Decided
-- **Choice:** Previous, Next, Activate, and Back are the only navigation actions. The first boards use buttons and a screen. They do not use touch. The Atom Lite maps those actions later.
-- **Source:** Project decision, 2026-11-23. Porta kept one action set across the wheel, the buttons, and the touchscreen. The first Portula boards have no wheel and no touch.
+- **Choice:** Back, Next, and Activate are the only navigation actions. The left key is Back. The middle key is Next, and the list wraps. The right key is Activate: open, OK, and confirm. The marks are a triangle pointing left, a triangle pointing down, and a circle. The first boards use buttons and a screen. They do not use touch. The Atom Lite maps those actions later.
+- **Source:** Project decision, 2026-11-23. Porta kept one action set across the wheel, the buttons, and the touchscreen. The first Portula boards have no wheel and no touch. Revised 2026-11-28 so the three keys are these three actions. Previous is not a key.
 - **Consequence:** [P-0016](pitfalls.md#p-0016-one-navigation-model). The Core Basic binding is [ui design](ui-design.md#actions). The Audio Kit keys stay [D-0020](#d-0020-button-map).
 
 ### D-0008 Seam
@@ -162,8 +162,8 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0020 Button map
 
 - **Status:** Decided
-- **Choice:** On the ESP32-Audio-Kit V2.2, KEY1 is Previous, KEY3 is Activate, a long press on KEY3 is Back, and KEY5 is Next. KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. KEY2, KEY4, and KEY6 are not actions. KEY4 is GPIO23 and KEY6 is GPIO5.
-- **Source:** The working map matched the Core Basic face. The 2026-11-27 pass read each of KEY1 through KEY6 as active low. The codec answered on GPIO33 and GPIO32, and the bit clock on this kit is GPIO27, so KEY5 on GPIO18 stays a key ([hardware](hardware.md)). Closed 2026-11-27.
+- **Choice:** On the ESP32-Audio-Kit V2.2, KEY1 is Back, KEY3 is Next, and KEY5 is Activate. KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. KEY2, KEY4, and KEY6 are not actions. KEY4 is GPIO23 and KEY6 is GPIO5.
+- **Source:** The working map matched the Core Basic face. The 2026-11-27 pass read each of KEY1 through KEY6 as active low. The codec answered on GPIO33 and GPIO32, and the bit clock on this kit is GPIO27, so KEY5 on GPIO18 stays a key ([hardware](hardware.md)). Closed 2026-11-27. Revised 2026-11-28 with the Core face: the left key is Back, the middle key is Next, and the right key is Activate.
 - **Consequence:** [ui design](ui-design.md#actions). The kit profile symbols stay unset until [D-0017](#d-0017-a1s-kit) assigns that profile. KEY6 is DC and KEY4 is DIN on the screen cable, so a press on either grounds that wire.
 
 ### D-0021 Palette
