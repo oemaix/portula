@@ -284,11 +284,57 @@ portula_media_step_t portula_media_on_ack(portula_media_t *media, bool have_link
 
 #define PORTULA_SBC_AIR_BITPOOL 35
 
+/* ESP-IDF v6.1 A2DP MPEG-4 AAC CIE, as the public bitfields store them. */
+#define PORTULA_AAC_OBJ_2_LC 0x40
+#define PORTULA_AAC_OBJ_4_LC 0x20
+#define PORTULA_AAC_SF1_44 0x01
+#define PORTULA_AAC_SF2_48 0x08
+#define PORTULA_AAC_CH_1 0x08
+#define PORTULA_AAC_CH_2 0x04
+#define PORTULA_AAC_VBR 0x01
+#define PORTULA_AAC_AIR_BITRATE 128000
+#define PORTULA_AAC_FRAME 1024
+/* LATM header the stack writes in front of one raw AAC frame. */
+#define PORTULA_AAC_LATM_OVERHEAD 20
+/* 16 × 128 stereo frames. At 44.1 kHz that is about 46 ms, one AAC frame plus the encode. */
+#define PORTULA_I2S_DMA_DESC 16
+#define PORTULA_I2S_DMA_FRAMES 128
+#define PORTULA_CODEC_SBC 0
+#define PORTULA_CODEC_AAC 1
+
+typedef struct {
+    uint8_t seid;
+    uint8_t drc;
+    uint8_t obj_type;
+    uint8_t samp_freq1;
+    uint8_t ch;
+    uint8_t samp_freq2;
+    uint8_t br1;
+    uint8_t vbr;
+    uint8_t br2;
+    uint8_t br3;
+} portula_aac_caps_t;
+
+typedef struct {
+    bool ok;
+    bool mono;
+    uint32_t sample_hz;
+    int bitrate;
+    int frames;
+} portula_aac_choice_t;
+
 void portula_sbc_local_caps(portula_sbc_caps_t *caps);
+uint8_t portula_sbc_seid(int aac_up);
 void portula_sbc_choose(portula_sbc_choice_t *out, bool is_sbc, uint8_t samp_freq, uint8_t ch_mode, uint8_t block_len, uint8_t num_subbands, uint8_t alloc_mthd, uint8_t max_bitpool);
 uint8_t portula_sbc_air_bitpool(uint8_t min_pool, uint8_t max_pool);
 uint32_t portula_rate_from_sbc(bool is_sbc, uint8_t samp_freq);
 int portula_sbc_blocks(uint8_t mask);
+void portula_aac_local_caps(portula_aac_caps_t *caps, uint8_t seid, bool rate_48);
+int portula_aac_bitrate_of(uint8_t br1, uint8_t br2, uint8_t br3);
+int portula_aac_air_bitrate(int negotiated, uint32_t sample_hz, bool stereo);
+uint16_t portula_aac_tx_limit(uint16_t mtu);
+void portula_aac_choose(portula_aac_choice_t *out, bool is_aac, uint8_t obj_type, uint8_t samp_freq1, uint8_t samp_freq2, uint8_t ch, uint8_t br1, uint8_t br2, uint8_t br3);
+const char *portula_codec_name(uint8_t codec);
 
 uint8_t portula_gain_max(void);
 uint8_t portula_gain_clamp(uint8_t step);

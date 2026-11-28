@@ -31,7 +31,7 @@ The sample format is 16-bit stereo at 44.1 kHz or 48 kHz. This chip does not res
 
 ## Bluetooth
 
-The phase 1 session is an A2DP source using SBC. AAC is registered only after SBC has passed on that board and phase 2 has written down the free heap, the minimum free heap, and the largest free block ([P-0004](pitfalls.md#p-0004-sbc-first), [roadmap](roadmap.md)). Phase 2 is an A2DP sink. The sink and the source are different modes, not two endpoints of one simultaneous session.
+The phase 1 session is an A2DP source. AAC is used when the sink accepts MPEG-4 AAC LC. 44.1 kHz is tried first, then 48 kHz, each on its own endpoint. SBC is the other stream. One session opens one encoder. The 2026-11-28 `aac-heap` open is recorded in the roadmap ([P-0004](pitfalls.md#p-0004-sbc-first), [D-0006](decisions.md#d-0006-pcm), [D-0031](decisions.md#d-0031-aac-heap-probe), [roadmap](roadmap.md)). Phase 2 is an A2DP sink. The sink and the source are different modes, not two endpoints of one simultaneous session.
 
 Pairing uses the screen. The listener activates one row, and that row's SSP confirm is accepted. Inquiry is not the picker ([P-0025](pitfalls.md#p-0025-pairing-needs-the-screen), [P-0066](pitfalls.md#p-0066-headset-confirm)).
 

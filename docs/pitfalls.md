@@ -32,7 +32,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not treat AAC as the first Bluetooth codec to bring up. Do not treat a linked AAC encoder as a passed session.
-- **Why:** An ESP32 without PSRAM can run out of RAM with an AAC encoder plus A2DP. The 2017 Core sheet has no PSRAM. The Atom Lite page lists none. The Audio Kit datasheet V1.1 states 64 Mbit of PSRAM, and that figure is not a measurement of free heap. SBC is the session that has to pass ([D-0006](decisions.md#d-0006-pcm)). Record the free heap after the Bluetooth stack is up, on that board, before AAC is called done.
+- **Why:** An ESP32 without PSRAM can run out of RAM with an AAC encoder plus A2DP. The 2017 Core sheet has no PSRAM. The Atom Lite page lists none. The Audio Kit datasheet V1.1 states 64 Mbit of PSRAM, and that figure is not a measurement of free heap. SBC is the session that has to pass ([D-0006](decisions.md#d-0006-pcm)). On 2026-11-28, during an SBC stream on the Core Basic, diagnostics showed the free heap moving through the 140000s, the minimum steady at 140116, and the largest block steady at 110592. That is the watermark with the SBC encoder already open. The same day the `aac-heap` pass opened the encoder beside that SBC encoder ([D-0031](decisions.md#d-0031-aac-heap-probe), [roadmap](roadmap.md)). Before the open: free 145868, minimum 145864, largest 110592. Open ok: free 91656, minimum 91620, largest 90112, input 4096, output 1736. One silent frame ok: free 85744, minimum 81368, largest 81920, 371 bytes. After close: free 145672, minimum 81352, largest 110592. The largest block came back. The minimum stays 81352 for the rest of that boot. That pass does not by itself make a passed session. The source registers AAC and SBC after that record. A heard AAC stream is still the session ([P-0086](#p-0086-aac-source)).
 
 ### P-0005 No resample
 
@@ -98,7 +98,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not open the Audio Kit codec or panel profile before the end of phase 2. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, the word clock, and the Waveshare cable for this kit are recorded. The 2026-11-28 count named ASDOUT as GPIO35. The profile stays unassigned until the panel driver accepts CS held at ground on this 4-wire link, and a run of line-to-Bluetooth and Bluetooth-to-the-jack, are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen), [P-0084](#p-0084-cs-tied-low)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)).
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, the word clock, and the Waveshare cable for this kit are recorded. The 2026-11-28 count named ASDOUT as GPIO35. The profile stays unassigned until the panel driver accepts CS held at ground on this 4-wire link, and a run of line-to-Bluetooth and Bluetooth-to-the-jack, are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen), [P-0084](#p-0084-cs-tied-low)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)). The AAC heap pass records the open and does not register the endpoint ([D-0031](decisions.md#d-0031-aac-heap-probe)).
 
 ### P-0016 One navigation model
 
@@ -422,7 +422,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not leave `BT_A2DP_SEP_NUM_MAX` at 1. Do not register AAC to get past that slot.
-- **Why:** `AVDT_NUM_SEPS` is that count, and the discover response is cut to it. The QC35 lists an AAC sink first (`seid` 3, codec type 2, SCMS-T `02 02 00`). One slot drops the SBC sink behind it. `bta_av_co_audio_peer_supports_codec` then fails and the open ends as status 3. The source still registers one SBC endpoint. The window is 3, the top of the Kconfig range. AAC stays off ([P-0004](#p-0004-sbc-first)). The warning-level capture after that window still ended as status 3 for `2c:41:a1:c7:9f:e1`.
+- **Why:** `AVDT_NUM_SEPS` is that count, and the discover response is cut to it. The QC35 lists an AAC sink first (`seid` 3, codec type 2, SCMS-T `02 02 00`). One slot drops the SBC sink behind it. `bta_av_co_audio_peer_supports_codec` then fails and the open ends as status 3. The window is 3, the top of the Kconfig range. The source registers AAC at 44.1 kHz on seid 0, AAC at 48 kHz on seid 1, and SBC on seid 2 ([P-0086](#p-0086-aac-source)). Those three endpoints fill this window. They do not widen it. The warning-level capture after the window of 3, and before AAC was registered, still ended as status 3 for `2c:41:a1:c7:9f:e1`.
 
 ### P-0070 Air bitpool
 
@@ -513,3 +513,21 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not treat ILI9341 note 1 as permission to hold CSX at ground on the 4-wire serial interface. Do not close [D-0017](decisions.md#d-0017-a1s-kit) on that note.
 - **Why:** The pin table says CSX can be permanently fixed low in MPU interface mode only. Note 1 limits the sentence about no abnormal visible effect to Parallel interface mode. The 4-line serial table shows CSX low during a transfer. The write sequence initializes the serial interface while CSX is high, and a falling edge on CSX starts the transmission ([hardware](hardware.md)). This module is 4-wire SPI. The drawn cable still holds CS at ground. The panel driver still requires a CS GPIO.
+
+### P-0085 AAC heap probe
+
+- **Status:** Open
+- **Avoid:** Do not register an AAC endpoint from this pass. Do not enable `PORTULA_AAC_HEAP_PROBE` from `sdkconfig.defaults` or from `test/run`. Do not build it into the product directory or into `build/a1s-pin-probe/`. Do not treat an `aac-heap` line as a passed session. Do not give this pass the Audio Kit flash size.
+- **Why:** The pass is one default-off open of this image ([D-0031](decisions.md#d-0031-aac-heap-probe), [P-0044](#p-0044-one-image)). Its build directory is `build/aac-heap-probe/`, so the product `sdkconfig` stays the product. It runs on the encoder task after the SBC encoder is open, logs the free heap, the minimum, and the largest block, encodes one silent frame, and closes. The product source registers AAC and SBC ([P-0086](#p-0086-aac-source)). The 2026-11-28 open is recorded in [roadmap](roadmap.md). A generated `sdkconfig` in the product directory wins ([P-0019](#p-0019-leftover-sdkconfig)).
+
+### P-0086 AAC source
+
+- **Status:** Open
+- **Avoid:** Do not drop the SBC endpoint. Do not advertise MPEG-2 AAC LC in the source capability. Do not put 44.1 kHz and 48 kHz in the same AAC SEP. Do not advertise any other sample rate. Do not pass the encoder a bitrate below its floor. Do not compare a raw AAC frame with the whole MTU. Do not ignore an encode failure. Do not open the SBC encoder and the AAC encoder for the same stream. Do not treat the Kconfig sentence "only the A2DP sink supports AAC" as the source path being absent. Do not treat this registration as a passed listening session.
+- **Why:** The stack walks seid 0 first ([D-0006](decisions.md#d-0006-pcm)). Seid 0 is MPEG-4 AAC LC at 44.1 kHz. Seid 1 is the same codec at 48 kHz. Seid 2 is SBC. A sink that accepts 44.1 kHz AAC is that stream. A sink that accepts AAC only at 48 kHz takes seid 1. Any other sink takes SBC. The stack default config is MPEG-2 AAC LC at 44.1 kHz. A capability mask that includes MPEG-2 keeps that object type, and a sink that lists only MPEG-4 then fails the match. A mask that includes both sample rates keeps 44.1 kHz, so the 48 kHz rate has its own SEP. The air bitrate is at most 128 kbit/s. A configured value under the encoder floor is raised to that floor: 114 kbit/s or 118 kbit/s stereo, 57 kbit/s or 59 kbit/s mono. The send leaves 20 bytes for the LATM header the stack writes. An encode that keeps failing suspends the stream the same way a rejected send does. The task opens the one encoder the config named. `BT_A2DP_CODEC_AAC_ENABLED` turns on the external-codec source path in IDF v6.1; the Kconfig help still says the sink. The 2026-11-28 open showed the encoder fits beside SBC ([roadmap](roadmap.md)). A heard stream is still the session ([P-0004](#p-0004-sbc-first)).
+
+### P-0087 AAC DMA
+
+- **Status:** Open
+- **Avoid:** Do not leave the I2S DMA at 6 buffers of 128 frames once AAC is a source codec. Do not throw away samples a short read already copied. Do not put the SBC frame buffers on the AAC encoder stack.
+- **Why:** 6×128 frames is 768 samples, about 17 ms at 44.1 kHz. One AAC frame is 1024 samples, about 23 ms, and the encode runs while the DMA keeps filling. The queue is 16 buffers, 2048 samples, about 46 ms at 44.1 kHz. A short read keeps the bytes it copied and fills the tail with silence. The SBC buffers live in their own function, so the AAC call does not hold them on the stack ([P-0086](#p-0086-aac-source)).

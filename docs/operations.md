@@ -99,6 +99,28 @@ idf.py -B build/a1s-pin-probe \
 
 That log does not close [D-0017](decisions.md#d-0017-a1s-kit). The change that closes it copies the reading into [hardware](hardware.md) and assigns the profile in the same change. Flash this repository root again, with the product `sdkconfig`, to put the product image back. Do not point that build at `build/a1s-pin-probe`.
 
+## AAC heap probe
+
+The Core Basic diagnostics during an SBC stream read a free heap moving through the 140000s, a minimum of 140116, and a largest block of 110592. That watermark is the SBC encoder already open. This pass opens the AAC encoder once on that board and logs the same three numbers ([D-0031](decisions.md#d-0031-aac-heap-probe), [P-0085](pitfalls.md#p-0085-aac-heap-probe)). It stays off in `sdkconfig.defaults`. `test/run` does not build it. The build directory is `build/aac-heap-probe/`. This file does not set a flash size, and it is not the Audio Kit probe.
+
+The pass stays on the product path. After Bluetooth is up it logs `aac-heap: armed`. On the first SBC stream, after `sbc air`, the encoder task opens one AAC encoder at 44.1 kHz, stereo, 16-bit, 128 kbit/s, without an ADTS header. It logs `before`, `open ok` or `open failed`, one silent frame, and `closed`, each with the free heap, the minimum, and the largest block. It then closes that encoder and the SBC stream continues. A later stream in the same boot does not open it again. The first frames of that first stream wait for the open. The product image does not.
+
+```sh
+idf.py -B build/aac-heap-probe \
+    -DSDKCONFIG=build/aac-heap-probe/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;probe/sdkconfig.aac-heap" \
+    set-target esp32
+idf.py -B build/aac-heap-probe \
+    -DSDKCONFIG=build/aac-heap-probe/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;probe/sdkconfig.aac-heap" \
+    build
+idf.py -B build/aac-heap-probe \
+    -DSDKCONFIG=build/aac-heap-probe/sdkconfig \
+    -p <port> flash monitor
+```
+
+`<port>` is the node chosen when the Core Basic is the board on the cable. Flash this at the Core Basic, connect the headset, and let the stream start. The 2026-11-28 lines, after `sbc air 44100 Hz bitpool 35`, are recorded in [roadmap](roadmap.md): `before` free 145868 minimum 145864 largest 110592, `open ok` free 91656 minimum 91620 largest 90112 input 4096 output 1736, `frame ok` free 85744 minimum 81368 largest 81920 bytes 371, `closed` free 145672 minimum 81352 largest 110592. The same boot logged `pcm peak 396`. Those lines do not register an AAC endpoint, and they are not a passed session. Flash this repository root again, with the product `sdkconfig`, to put the product image back. Do not point that build at `build/aac-heap-probe`.
+
 ## Devcontainer
 
 The container is optional. The flake is still the environment, and the host shell is unchanged when Docker is never opened. Ubuntu 26.04 is the user session. Opening the folder asks which profile: **portula (NixOS host)**, **portula (Nix host)**, or **portula (Other host)**. NixOS and Nix bind the host store and do not install a second Nix. Other keeps a private Nix in the volume `portula-devcontainer-nix` and installs Nix 2.35.4 only when that volume has no profile for this uid ([P-0038](pitfalls.md#p-0038-floating-nix-installer)).

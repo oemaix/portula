@@ -53,6 +53,7 @@ typedef struct {
     bool battery_known;
     uint8_t battery_step;
     uint32_t sample_hz;
+    uint8_t codec;
     bool discovering;
     uint8_t backlight;
     uint8_t peer_gen;

@@ -5,13 +5,16 @@
 # A 320x240 paint overflows the 3584-byte main task (P-0018).
 # Phase 1 does not call esp_wifi_init (P-0002). On IDF 6.1,
 # CONFIG_ESP_WIFI_ENABLED has no prompt and stays at the SoC default.
-# AAC is not an endpoint (P-0004). Only the SBC encoder is registered.
+# AAC is the source codec when the sink accepts it. SBC stays registered (P-0006).
 # CONFIG_I2C_ISR_IRAM_SAFE stays unset (P-0014).
 # The Audio Kit pin probe stays off. probe/sdkconfig.defaults turns it
 # on for the bench build directory only (D-0029).
+# The AAC heap probe stays off. probe/sdkconfig.aac-heap turns it
+# on for the bench build directory only (D-0031).
 
 CONFIG_IDF_TARGET="esp32"
 # CONFIG_PORTULA_A1S_PIN_PROBE is not set
+# CONFIG_PORTULA_AAC_HEAP_PROBE is not set
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
 # SBC on this chip shares the radio. 160 MHz leaves the encoder and
 # BTU_TASK on one core long enough to starve idle (P-0070).
@@ -28,12 +31,14 @@ CONFIG_BT_CLASSIC_ENABLED=y
 CONFIG_BTDM_CTRL_MODE_BR_EDR_ONLY=y
 CONFIG_BT_A2DP_ENABLE=y
 CONFIG_BT_A2DP_USE_EXTERNAL_CODEC=y
-# The source still registers one SBC endpoint. This count is also the
-# AVDT discover window (P-0069). One slot keeps only the headset's first SEP.
+# The source registers AAC at 44.1 kHz, AAC at 48 kHz, then SBC.
+# This count is also the AVDT discover window (P-0069).
+# One slot keeps only the headset's first SEP.
 CONFIG_BT_A2DP_SEP_NUM_MAX=3
+CONFIG_BT_A2DP_CODEC_AAC_ENABLED=y
 
 CONFIG_AUDIO_ENCODER_SBC_SUPPORT=y
-# CONFIG_AUDIO_ENCODER_AAC_SUPPORT is not set
+CONFIG_AUDIO_ENCODER_AAC_SUPPORT=y
 # CONFIG_AUDIO_ENCODER_G711_SUPPORT is not set
 # CONFIG_AUDIO_ENCODER_AMRNB_SUPPORT is not set
 # CONFIG_AUDIO_ENCODER_AMRWB_SUPPORT is not set

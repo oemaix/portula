@@ -1,0 +1,7 @@
+# Bench pass only. Append this file after sdkconfig.defaults.
+# The product build leaves the probe off (D-0031).
+# Core Basic. This file does not set a flash size.
+# The pass opens the AAC encoder once and does not register an endpoint.
+
+CONFIG_PORTULA_AAC_HEAP_PROBE=y
+CONFIG_AUDIO_ENCODER_AAC_SUPPORT=y

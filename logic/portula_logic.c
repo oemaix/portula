@@ -701,6 +701,17 @@ void portula_sbc_local_caps(portula_sbc_caps_t *caps)
     caps->max_bitpool = 53;
 }
 
+uint8_t portula_sbc_seid(int aac_up)
+{
+    if (aac_up >= 2) {
+        return 2;
+    }
+    if (aac_up == 1) {
+        return 1;
+    }
+    return 0;
+}
+
 uint32_t portula_rate_from_sbc(bool is_sbc, uint8_t samp_freq)
 {
     if (!is_sbc) {
@@ -775,6 +786,95 @@ uint8_t portula_sbc_air_bitpool(uint8_t min_pool, uint8_t max_pool)
         pool = lo;
     }
     return pool;
+}
+
+void portula_aac_local_caps(portula_aac_caps_t *caps, uint8_t seid, bool rate_48)
+{
+    if (caps == NULL) {
+        return;
+    }
+    memset(caps, 0, sizeof(*caps));
+    caps->seid = seid;
+    caps->obj_type = PORTULA_AAC_OBJ_4_LC;
+    if (rate_48) {
+        caps->samp_freq2 = PORTULA_AAC_SF2_48;
+    } else {
+        caps->samp_freq1 = PORTULA_AAC_SF1_44;
+    }
+    caps->ch = (uint8_t)(PORTULA_AAC_CH_1 | PORTULA_AAC_CH_2);
+    caps->br1 = 0x01;
+    caps->br2 = 0xf4;
+    caps->br3 = 0x00;
+}
+
+int portula_aac_bitrate_of(uint8_t br1, uint8_t br2, uint8_t br3)
+{
+    return ((br1 & 0x7f) << 16) | ((int)br2 << 8) | (int)br3;
+}
+
+static int aac_floor(uint32_t sample_hz, bool stereo)
+{
+    /* esp_aac_enc.h: 44.1 kHz mono 57000, 48 kHz mono 59000. Stereo is twice that. */
+    int mono = sample_hz == 48000 ? 59000 : 57000;
+    return stereo ? mono * 2 : mono;
+}
+
+int portula_aac_air_bitrate(int negotiated, uint32_t sample_hz, bool stereo)
+{
+    int lo = aac_floor(sample_hz, stereo);
+    if (negotiated <= 0 || negotiated > PORTULA_AAC_AIR_BITRATE) {
+        return PORTULA_AAC_AIR_BITRATE;
+    }
+    if (negotiated < lo) {
+        return lo;
+    }
+    return negotiated;
+}
+
+uint16_t portula_aac_tx_limit(uint16_t mtu)
+{
+    if (mtu <= PORTULA_AAC_LATM_OVERHEAD) {
+        return 0;
+    }
+    return (uint16_t)(mtu - PORTULA_AAC_LATM_OVERHEAD);
+}
+
+void portula_aac_choose(portula_aac_choice_t *out, bool is_aac, uint8_t obj_type, uint8_t samp_freq1, uint8_t samp_freq2, uint8_t ch, uint8_t br1, uint8_t br2, uint8_t br3)
+{
+    bool lc;
+    bool stereo;
+    bool mono;
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->frames = PORTULA_AAC_FRAME;
+    out->sample_hz = 44100;
+    out->bitrate = PORTULA_AAC_AIR_BITRATE;
+    lc = (obj_type & PORTULA_AAC_OBJ_4_LC) != 0 || (obj_type & PORTULA_AAC_OBJ_2_LC) != 0;
+    stereo = (ch & PORTULA_AAC_CH_2) != 0;
+    mono = (ch & PORTULA_AAC_CH_1) != 0;
+    if (!is_aac || !lc || (!stereo && !mono)) {
+        return;
+    }
+    if ((samp_freq2 & PORTULA_AAC_SF2_48) && !(samp_freq1 & PORTULA_AAC_SF1_44)) {
+        out->sample_hz = 48000;
+    } else if (samp_freq1 & PORTULA_AAC_SF1_44) {
+        out->sample_hz = 44100;
+    } else {
+        return;
+    }
+    out->mono = mono && !stereo;
+    out->bitrate = portula_aac_air_bitrate(portula_aac_bitrate_of(br1, br2, br3), out->sample_hz, !out->mono);
+    out->ok = true;
+}
+
+const char *portula_codec_name(uint8_t codec)
+{
+    if (codec == PORTULA_CODEC_AAC) {
+        return "AAC";
+    }
+    return "SBC";
 }
 
 uint8_t portula_gain_max(void)

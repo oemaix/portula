@@ -21,4 +21,4 @@ Status: baseline · 2026-11-25
 | Action | Previous, Next, Activate, or Back. Buttons and the screen emit these ([D-0007](decisions.md#d-0007-ui)). |
 | Snapshot | The status the bridge publishes for the screen: mode, link, a short label, and the small home-screen readings. It does not carry PCM. |
 | SBC | The A2DP codec that has to work. |
-| AAC | A later A2DP codec. A linked encoder is not a passed session. |
+| AAC | The A2DP source codec when the sink accepts MPEG-4 AAC LC at 44.1 kHz or 48 kHz. SBC is the other stream. A linked encoder is not a passed session. |

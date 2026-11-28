@@ -36,6 +36,17 @@ config PORTULA_A1S_PIN_PROBE
         build. test/run does not enable it. A generated sdkconfig that
         still has it set wins over the defaults (P-0019).
 
+config PORTULA_AAC_HEAP_PROBE
+    bool "AAC heap probe"
+    default n
+    help
+        On the first SBC stream, open the AAC encoder once, log the
+        free heap, the minimum, and the largest block, encode one
+        silent frame, and close it (D-0031). This does not register
+        an AAC endpoint. Leave this off for the product build.
+        test/run does not enable it. A generated sdkconfig that still
+        has it set wins over the defaults (P-0019).
+
 comment "Pins are -1, and the codec address is 0x00, unless this profile's decision has closed them. A closed value still does not open a bus until the scan sees the part."
 
 config PORTULA_GPIO_BTN_PREV

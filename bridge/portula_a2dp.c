@@ -20,6 +20,7 @@
 
 #include "esp_a2dp_api.h"
 #include "esp_avrc_api.h"
+#include "esp_aac_enc.h"
 #include "esp_audio_enc.h"
 #include "esp_audio_enc_default.h"
 #include "esp_bt.h"
@@ -33,6 +34,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "portula_aac_heap_probe.h"
 #include "portula_codec.h"
 
 static const char *TAG = "portula-bt";
@@ -212,10 +214,11 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
         break;
     case ESP_A2D_SEP_REG_STATE_EVT:
         if (!portula_sep_reg_ok((int)param->a2d_sep_reg_stat.reg_state)) {
-            ESP_LOGE(TAG, "sbc sep register %d", (int)param->a2d_sep_reg_stat.reg_state);
+            ESP_LOGE(TAG, "sep %u register %d", (unsigned)param->a2d_sep_reg_stat.seid,
+                     (int)param->a2d_sep_reg_stat.reg_state);
             s_wait_ok = 0;
         } else {
-            ESP_LOGI(TAG, "sbc sep registered");
+            ESP_LOGI(TAG, "sep %u registered", (unsigned)param->a2d_sep_reg_stat.seid);
             s_wait_ok = 1;
         }
         if (s_prof != NULL) {
@@ -260,6 +263,10 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
     case ESP_A2D_REPORT_SNK_CODEC_CAPS_EVT:
         if (param->a2d_report_snk_codec_caps_stat.mcc.type == ESP_A2D_MCT_SBC) {
             log_sbc_cie("sink cap", &param->a2d_report_snk_codec_caps_stat.mcc.cie.sbc_info);
+        } else if (param->a2d_report_snk_codec_caps_stat.mcc.type == ESP_A2D_MCT_M24) {
+            const esp_a2d_cie_m24_t *m24 = &param->a2d_report_snk_codec_caps_stat.mcc.cie.m24_info;
+            ESP_LOGI(TAG, "sink cap aac obj %02x sf %02x/%02x ch %02x", m24->obj_type, m24->samp_freq1, m24->samp_freq2,
+                     m24->ch);
         } else {
             ESP_LOGI(TAG, "sink cap type %u", (unsigned)param->a2d_report_snk_codec_caps_stat.mcc.type);
         }
@@ -274,6 +281,10 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
         for (uint8_t i = 0; i < n; i++) {
             if (seps[i].mcc.type == ESP_A2D_MCT_SBC) {
                 log_sbc_cie("sink sep", &seps[i].mcc.cie.sbc_info);
+            } else if (seps[i].mcc.type == ESP_A2D_MCT_M24) {
+                const esp_a2d_cie_m24_t *m24 = &seps[i].mcc.cie.m24_info;
+                ESP_LOGI(TAG, "sink sep seid %u aac obj %02x sf %02x/%02x ch %02x", seps[i].seid, m24->obj_type,
+                         m24->samp_freq1, m24->samp_freq2, m24->ch);
             } else {
                 ESP_LOGI(TAG, "sink sep seid %u type %u", seps[i].seid, (unsigned)seps[i].mcc.type);
             }
@@ -319,6 +330,31 @@ static bool wait_prof(void)
         return false;
     }
     return s_wait_ok == 1;
+}
+
+static bool register_aac(const portula_aac_caps_t *aac)
+{
+    esp_a2d_mcc_t mcc = {
+        .type = ESP_A2D_MCT_M24,
+        .cie.m24_info = {
+            .drc = aac->drc,
+            .obj_type = aac->obj_type,
+            .samp_freq1 = aac->samp_freq1,
+            .ch = aac->ch,
+            .samp_freq2 = aac->samp_freq2,
+            .br1 = aac->br1,
+            .vbr = aac->vbr,
+            .br2 = aac->br2,
+            .br3 = aac->br3,
+        },
+    };
+    s_wait_ok = 0;
+    xSemaphoreTake(s_prof, 0);
+    if (esp_a2d_source_register_stream_endpoint(aac->seid, &mcc) == ESP_OK && wait_prof()) {
+        return true;
+    }
+    ESP_LOGW(TAG, "aac endpoint %u failed", (unsigned)aac->seid);
+    return false;
 }
 
 bool portula_a2dp_start(void)
@@ -382,8 +418,26 @@ bool portula_a2dp_start(void)
         return false;
     }
 
+    /* One rate per SEP. The stack keeps 44.1 kHz when that rate is in the same mask (P-0086). */
+    portula_aac_caps_t aac;
+    int aac_n = 0;
+    portula_aac_local_caps(&aac, 0, false);
+    if (register_aac(&aac)) {
+        aac_n = 1;
+        portula_aac_local_caps(&aac, 1, true);
+        if (register_aac(&aac)) {
+            aac_n = 2;
+        }
+    } else {
+        portula_aac_local_caps(&aac, 0, true);
+        if (register_aac(&aac)) {
+            aac_n = 1;
+        }
+    }
+
     portula_sbc_caps_t caps;
     portula_sbc_local_caps(&caps);
+    caps.seid = portula_sbc_seid(aac_n);
     esp_a2d_mcc_t mcc = {
         .type = ESP_A2D_MCT_SBC,
         .cie.sbc_info = {
@@ -409,6 +463,7 @@ bool portula_a2dp_start(void)
              (unsigned long)esp_get_free_heap_size(),
              (unsigned long)esp_get_minimum_free_heap_size(),
              (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    portula_aac_heap_probe_arm();
     return true;
 }
 
@@ -542,6 +597,13 @@ uint32_t portula_a2dp_rate_from_mcc(const esp_a2d_mcc_t *mcc)
     if (mcc == NULL) {
         return portula_rate_from_sbc(false, 0);
     }
+    if (mcc->type == ESP_A2D_MCT_M24) {
+        const esp_a2d_cie_m24_t *m24 = &mcc->cie.m24_info;
+        portula_aac_choice_t choice;
+        portula_aac_choose(&choice, true, m24->obj_type, m24->samp_freq1, m24->samp_freq2, m24->ch, m24->br1, m24->br2,
+                           m24->br3);
+        return choice.ok ? choice.sample_hz : 44100;
+    }
     return portula_rate_from_sbc(mcc->type == ESP_A2D_MCT_SBC, mcc->cie.sbc_info.samp_freq);
 }
 
@@ -553,10 +615,21 @@ static void meter_and_maybe_mute(int16_t *stereo, int frames)
     }
 }
 
-static bool send_frame(const uint8_t *data, uint16_t len, uint32_t *timestamp, int samples)
+static void note_miss(int *misses, bool *restart_asked, const char *why)
+{
+    (*misses)++;
+    if (*misses >= 64 && !*restart_asked) {
+        *restart_asked = true;
+        s_tx_restart = true;
+        ESP_LOGW(TAG, "%s", why);
+        portula_a2dp_media_suspend();
+    }
+}
+
+static bool send_frame(const uint8_t *data, uint16_t len, uint32_t *timestamp, int samples, uint16_t limit)
 {
     uint16_t conn = s_conn;
-    if (conn == 0 || len == 0 || len > s_mtu) {
+    if (conn == 0 || len == 0 || len > limit || len > s_mtu) {
         return false;
     }
     esp_a2d_audio_buff_t *buf = esp_a2d_audio_buff_alloc(len);
@@ -593,93 +666,31 @@ static void hold_frame(int64_t t0, int64_t frame_us)
     }
 }
 
-static void encoder_task(void *arg)
+static void encoder_stop_task(esp_audio_enc_handle_t enc, uint8_t *heap_pcm, uint8_t *heap_coded, int16_t *heap_stereo)
 {
-    (void)arg;
-    const esp_a2d_mcc_t *mcc = &s_enc_mcc;
-    const esp_a2d_cie_sbc_t *sbc_cie = &mcc->cie.sbc_info;
-    portula_sbc_choice_t choice;
-    portula_sbc_choose(&choice, mcc->type == ESP_A2D_MCT_SBC, sbc_cie->samp_freq, sbc_cie->ch_mode,
-                       sbc_cie->block_len, sbc_cie->num_subbands, sbc_cie->alloc_mthd, sbc_cie->max_bitpool);
-    int blocks = choice.blocks;
-    int subbands = choice.subbands;
-    int frames = choice.frames;
-    int bitpool = portula_sbc_air_bitpool(sbc_cie->min_bitpool, choice.bitpool);
-    int ch_mode = ESP_SBC_CH_MODE_STEREO;
-    if (choice.channel == PORTULA_SBC_MODE_JOINT) {
-        ch_mode = ESP_SBC_CH_MODE_JOINT_STEREO;
-    } else if (choice.channel == PORTULA_SBC_MODE_STEREO) {
-        ch_mode = ESP_SBC_CH_MODE_STEREO;
-    } else if (choice.channel == PORTULA_SBC_MODE_DUAL) {
-        ch_mode = ESP_SBC_CH_MODE_DUAL;
-    } else {
-        ch_mode = ESP_SBC_CH_MODE_MONO;
-    }
-    bool mono = choice.mono;
-    int alloc = choice.alloc == PORTULA_SBC_SNR ? ESP_SBC_ALLOC_SNR : ESP_SBC_ALLOC_LOUDNESS;
-
-    static bool registered;
-    if (!registered) {
-        esp_audio_enc_register_default();
-        registered = true;
-    }
-
-    esp_sbc_enc_config_t sbc_cfg = {
-        .sample_rate = (int)portula_a2dp_rate_from_mcc(mcc),
-        .bits_per_sample = 16,
-        .sbc_mode = ESP_SBC_MODE_STD,
-        .allocation_method = alloc,
-        .bitpool = bitpool,
-        .block_length = blocks,
-        .sub_bands_num = subbands,
-        .ch_mode = ch_mode,
-    };
-    esp_audio_enc_config_t enc_cfg = {
-        .type = ESP_AUDIO_TYPE_SBC,
-        .cfg = &sbc_cfg,
-        .cfg_sz = sizeof(sbc_cfg),
-    };
-    esp_audio_enc_handle_t enc = NULL;
-    if (esp_audio_enc_open(&enc_cfg, &enc) != ESP_AUDIO_ERR_OK || enc == NULL) {
-        ESP_LOGE(TAG, "sbc encoder open failed");
-        s_enc_task = NULL;
-        vTaskDelete(NULL);
-        return;
-    }
-
-    int in_size = 0;
-    int out_size = 0;
-    esp_audio_enc_get_frame_size(enc, &in_size, &out_size);
-    if (in_size <= 0 || in_size > 1024 || out_size <= 0 || out_size > 512 || frames > 128) {
-        ESP_LOGE(TAG, "sbc frame size %d/%d", in_size, out_size);
+    if (enc != NULL) {
         esp_audio_enc_close(enc);
-        s_enc_task = NULL;
-        vTaskDelete(NULL);
-        return;
     }
+    heap_caps_free(heap_pcm);
+    heap_caps_free(heap_coded);
+    heap_caps_free(heap_stereo);
+    s_enc_task = NULL;
+    vTaskDelete(NULL);
+}
 
-    uint8_t pcm[1024];
-    uint8_t coded[512];
-    int16_t stereo[256];
+static void encoder_pump(esp_audio_enc_handle_t enc, uint8_t *pcm, uint8_t *coded, int16_t *stereo, size_t stereo_bytes,
+                         int in_size, int out_size, int frames, bool mono, bool aac, int64_t frame_us, uint8_t *heap_pcm,
+                         uint8_t *heap_coded, int16_t *heap_stereo)
+{
     uint32_t timestamp = 0;
     bool paced = portula_codec_ready();
-    uint32_t rate = choice.sample_hz != 0 ? choice.sample_hz : 44100;
     int misses = 0;
     bool restart_asked = false;
     int pcm_peak = 0;
     int pcm_left = 100;
-    int64_t frame_us = 2902;
-    if (frames > 0 && rate > 0) {
-        frame_us = ((int64_t)frames * 1000000LL) / (int64_t)rate;
-    }
-    if (frame_us < 1000) {
-        frame_us = 1000;
-    }
     if (paced) {
         portula_codec_drain();
     }
-    ESP_LOGI(TAG, "sbc air %lu Hz bitpool %d of %d blocks %d sub %d",
-             (unsigned long)rate, bitpool, choice.bitpool, blocks, subbands);
     while (!s_enc_stop) {
         int64_t t0 = esp_timer_get_time();
         if (restart_asked) {
@@ -687,12 +698,17 @@ static void encoder_task(void *arg)
             continue;
         }
         memset(pcm, 0, (size_t)in_size);
-        memset(stereo, 0, sizeof(stereo));
+        memset(stereo, 0, stereo_bytes);
         if (paced && frames > 0) {
             size_t need = (size_t)frames * 2 * sizeof(int16_t);
             size_t got = 0;
-            if (portula_codec_read(stereo, need, &got) != ESP_OK || got != need) {
-                memset(stereo, 0, need);
+            esp_err_t rd = portula_codec_read(stereo, need, &got);
+            if (got > need) {
+                got = need;
+            }
+            got -= got % (2 * sizeof(int16_t));
+            if (rd != ESP_OK || got < need) {
+                memset((uint8_t *)stereo + got, 0, need - got);
             }
             if (pcm_left > 0) {
                 for (int i = 0; i < frames * 2; i++) {
@@ -728,17 +744,28 @@ static void encoder_task(void *arg)
             .buffer = coded,
             .len = (uint32_t)out_size,
         };
-        if (esp_audio_enc_process(enc, &in, &out) == ESP_AUDIO_ERR_OK && out.encoded_bytes > 0) {
-            if (send_frame(coded, (uint16_t)out.encoded_bytes, &timestamp, frames)) {
+        esp_audio_err_t enc_ret = esp_audio_enc_process(enc, &in, &out);
+        if (enc_ret == ESP_AUDIO_ERR_OK && out.encoded_bytes > 0) {
+            uint16_t limit = aac ? portula_aac_tx_limit(s_mtu) : s_mtu;
+            if ((uint32_t)out.encoded_bytes > limit) {
+                if (misses == 0) {
+                    ESP_LOGW(TAG, "%s frame %u over mtu %u", aac ? "aac" : "sbc", (unsigned)out.encoded_bytes,
+                             (unsigned)limit);
+                }
+                if (paced) {
+                    note_miss(&misses, &restart_asked, "frame over mtu, suspend stream");
+                }
+            } else if (send_frame(coded, (uint16_t)out.encoded_bytes, &timestamp, frames, limit)) {
                 misses = 0;
             } else if (paced) {
-                misses++;
-                if (misses >= 64 && !restart_asked) {
-                    restart_asked = true;
-                    s_tx_restart = true;
-                    ESP_LOGW(TAG, "send failed, suspend stream");
-                    portula_a2dp_media_suspend();
-                }
+                note_miss(&misses, &restart_asked, "send failed, suspend stream");
+            }
+        } else {
+            if (misses == 0) {
+                ESP_LOGW(TAG, "%s encode failed %d", aac ? "aac" : "sbc", (int)enc_ret);
+            }
+            if (paced) {
+                note_miss(&misses, &restart_asked, "encode failed, suspend stream");
             }
         }
         if (paced) {
@@ -748,9 +775,139 @@ static void encoder_task(void *arg)
         }
     }
 
-    esp_audio_enc_close(enc);
-    s_enc_task = NULL;
-    vTaskDelete(NULL);
+    encoder_stop_task(enc, heap_pcm, heap_coded, heap_stereo);
+}
+
+/* The SBC frame buffers stay in this frame so the AAC path does not carry them (P-0087). */
+__attribute__((noinline)) static void encoder_pump_sbc(esp_audio_enc_handle_t enc, int in_size, int out_size, int frames,
+                                                       bool mono, int64_t frame_us)
+{
+    uint8_t pcm[1024];
+    uint8_t coded[512];
+    int16_t stereo[256];
+    encoder_pump(enc, pcm, coded, stereo, sizeof(stereo), in_size, out_size, frames, mono, false, frame_us, NULL, NULL,
+                 NULL);
+}
+
+static void encoder_task(void *arg)
+{
+    (void)arg;
+    const esp_a2d_mcc_t *mcc = &s_enc_mcc;
+    bool aac = mcc->type == ESP_A2D_MCT_M24;
+    const esp_a2d_cie_sbc_t *sbc_cie = &mcc->cie.sbc_info;
+    const esp_a2d_cie_m24_t *m24 = &mcc->cie.m24_info;
+    portula_sbc_choice_t choice;
+    portula_aac_choice_t aac_choice;
+    portula_sbc_choose(&choice, mcc->type == ESP_A2D_MCT_SBC, sbc_cie->samp_freq, sbc_cie->ch_mode,
+                       sbc_cie->block_len, sbc_cie->num_subbands, sbc_cie->alloc_mthd, sbc_cie->max_bitpool);
+    portula_aac_choose(&aac_choice, aac, m24->obj_type, m24->samp_freq1, m24->samp_freq2, m24->ch, m24->br1, m24->br2,
+                       m24->br3);
+    int blocks = choice.blocks;
+    int subbands = choice.subbands;
+    int frames = aac ? aac_choice.frames : choice.frames;
+    int bitpool = portula_sbc_air_bitpool(sbc_cie->min_bitpool, choice.bitpool);
+    int ch_mode = ESP_SBC_CH_MODE_STEREO;
+    if (choice.channel == PORTULA_SBC_MODE_JOINT) {
+        ch_mode = ESP_SBC_CH_MODE_JOINT_STEREO;
+    } else if (choice.channel == PORTULA_SBC_MODE_STEREO) {
+        ch_mode = ESP_SBC_CH_MODE_STEREO;
+    } else if (choice.channel == PORTULA_SBC_MODE_DUAL) {
+        ch_mode = ESP_SBC_CH_MODE_DUAL;
+    } else {
+        ch_mode = ESP_SBC_CH_MODE_MONO;
+    }
+    bool mono = aac ? aac_choice.mono : choice.mono;
+    int alloc = choice.alloc == PORTULA_SBC_SNR ? ESP_SBC_ALLOC_SNR : ESP_SBC_ALLOC_LOUDNESS;
+    uint32_t rate = aac ? aac_choice.sample_hz : (choice.sample_hz != 0 ? choice.sample_hz : 44100);
+
+    static bool registered;
+    if (!registered) {
+        esp_audio_enc_register_default();
+        registered = true;
+    }
+
+    esp_sbc_enc_config_t sbc_cfg = {
+        .sample_rate = (int)rate,
+        .bits_per_sample = 16,
+        .sbc_mode = ESP_SBC_MODE_STD,
+        .allocation_method = alloc,
+        .bitpool = bitpool,
+        .block_length = blocks,
+        .sub_bands_num = subbands,
+        .ch_mode = ch_mode,
+    };
+    esp_aac_enc_config_t aac_cfg = {
+        .sample_rate = (int)rate,
+        .channel = mono ? ESP_AUDIO_MONO : ESP_AUDIO_DUAL,
+        .bits_per_sample = ESP_AUDIO_BIT16,
+        .bitrate = aac_choice.bitrate,
+        .adts_used = false,
+    };
+    esp_audio_enc_config_t enc_cfg = {
+        .type = aac ? ESP_AUDIO_TYPE_AAC : ESP_AUDIO_TYPE_SBC,
+        .cfg = aac ? (void *)&aac_cfg : (void *)&sbc_cfg,
+        .cfg_sz = aac ? sizeof(aac_cfg) : sizeof(sbc_cfg),
+    };
+    esp_audio_enc_handle_t enc = NULL;
+    uint8_t *heap_pcm = NULL;
+    uint8_t *heap_coded = NULL;
+    int16_t *heap_stereo = NULL;
+    if (aac && !aac_choice.ok) {
+        ESP_LOGE(TAG, "aac config refused");
+        encoder_stop_task(NULL, NULL, NULL, NULL);
+        return;
+    }
+    if (esp_audio_enc_open(&enc_cfg, &enc) != ESP_AUDIO_ERR_OK || enc == NULL) {
+        ESP_LOGE(TAG, "%s encoder open failed", aac ? "aac" : "sbc");
+        encoder_stop_task(NULL, NULL, NULL, NULL);
+        return;
+    }
+
+    int in_size = 0;
+    int out_size = 0;
+    esp_audio_enc_get_frame_size(enc, &in_size, &out_size);
+    if (aac) {
+        int sample_ch = mono ? 1 : 2;
+        if (in_size <= 0 || out_size <= 0 || in_size > 8192 || out_size > 4096 || (in_size % (sample_ch * 2)) != 0) {
+            ESP_LOGE(TAG, "aac frame size %d/%d", in_size, out_size);
+            encoder_stop_task(enc, NULL, NULL, NULL);
+            return;
+        }
+        frames = in_size / (sample_ch * 2);
+    } else if (in_size <= 0 || in_size > 1024 || out_size <= 0 || out_size > 512 || frames > 128) {
+        ESP_LOGE(TAG, "sbc frame size %d/%d", in_size, out_size);
+        encoder_stop_task(enc, NULL, NULL, NULL);
+        return;
+    }
+
+    int64_t frame_us = aac ? 23220 : 2902;
+    if (frames > 0 && rate > 0) {
+        frame_us = ((int64_t)frames * 1000000LL) / (int64_t)rate;
+    }
+    if (frame_us < 1000) {
+        frame_us = 1000;
+    }
+    if (aac) {
+        size_t stereo_bytes = (size_t)frames * 2 * sizeof(int16_t);
+        ESP_LOGI(TAG, "aac air %lu Hz bitrate %d", (unsigned long)rate, aac_choice.bitrate);
+        heap_pcm = heap_caps_calloc((size_t)in_size, 1, MALLOC_CAP_8BIT);
+        heap_coded = heap_caps_malloc((size_t)out_size, MALLOC_CAP_8BIT);
+        heap_stereo = heap_caps_calloc(stereo_bytes, 1, MALLOC_CAP_8BIT);
+        if (heap_pcm == NULL || heap_coded == NULL || heap_stereo == NULL) {
+            ESP_LOGE(TAG, "aac frame mem lack");
+            encoder_stop_task(enc, heap_pcm, heap_coded, heap_stereo);
+            return;
+        }
+        encoder_pump(enc, heap_pcm, heap_coded, heap_stereo, stereo_bytes, in_size, out_size, frames, mono, true,
+                     frame_us, heap_pcm, heap_coded, heap_stereo);
+        return;
+    }
+
+    ESP_LOGI(TAG, "sbc air %lu Hz bitpool %d of %d blocks %d sub %d",
+             (unsigned long)rate, bitpool, choice.bitpool, blocks, subbands);
+    /* Probe build only. One AAC open on this task, then close (D-0031). */
+    portula_aac_heap_probe();
+    encoder_pump_sbc(enc, in_size, out_size, frames, mono, frame_us);
 }
 
 void portula_encoder_start(const esp_a2d_mcc_t *mcc)
@@ -762,7 +919,7 @@ void portula_encoder_start(const esp_a2d_mcc_t *mcc)
     s_enc_stop = false;
     /* CPU 1, below the panel (priority 3) and the buttons (priority 4).
      * CPU 0 stays with the Bluetooth task so idle can run (P-0073). */
-    if (xTaskCreatePinnedToCore(encoder_task, "sbc", 8192, NULL, 2, &s_enc_task, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(encoder_task, "enc", 8192, NULL, 2, &s_enc_task, 1) != pdPASS) {
         s_enc_task = NULL;
         ESP_LOGE(TAG, "encoder task failed");
     }

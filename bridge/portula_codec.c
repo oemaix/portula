@@ -110,8 +110,9 @@ static bool pins_ready(void)
 static bool i2s_open(uint32_t sample_hz)
 {
     i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
-    chan.dma_desc_num = 6;
-    chan.dma_frame_num = 128;
+    /* One AAC frame is 1024 samples. The queue has to hold that frame and the encode (P-0087). */
+    chan.dma_desc_num = PORTULA_I2S_DMA_DESC;
+    chan.dma_frame_num = PORTULA_I2S_DMA_FRAMES;
     if (i2s_new_channel(&chan, NULL, &s_rx) != ESP_OK) {
         s_rx = NULL;
         return false;

@@ -64,7 +64,7 @@ The Core Basic panel is three zones.
 
 Inside the body, the banner sits high, then the card, then the meter, then the level bar. One stop is focused. The focused stop is what Activate runs.
 
-The mode pill is a short name: `Line BT`, `BT Jack`, `Net Jack`, or `Line Net`. The banner spells the same mode out: the source, an arrow, the destination, then the codec, the rate, and the link. Legal rates are 44.1 kHz and 48 kHz. Bluetooth sessions name SBC ([D-0006](decisions.md#d-0006-pcm)).
+The mode pill is a short name: `Line BT`, `BT Jack`, `Net Jack`, or `Line Net`. The banner spells the same mode out: the source, an arrow, the destination, then the codec, the rate, and the link. Legal rates are 44.1 kHz and 48 kHz. Bluetooth sessions name AAC or SBC, whichever stream is up ([D-0006](decisions.md#d-0006-pcm)).
 
 The battery icon is four segments. It shows the charger reading. It does not show a percentage. The lowest step uses the warning color.
 

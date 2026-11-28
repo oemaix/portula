@@ -280,7 +280,8 @@ static void paint_home(const portula_snapshot_t *snap)
         paint_home_edge(i, s_focus == i);
     }
     text_at(12, 40, 280, "Jack > Bluetooth", COL_ACCENT, COL_SURFACE);
-    snprintf(line, sizeof(line), "SBC  %s  %s", rate_name(snap->sample_hz), link_name(snap->link));
+    snprintf(line, sizeof(line), "%s  %s  %s", portula_codec_name(snap->codec), rate_name(snap->sample_hz),
+             link_name(snap->link));
     text_at(12, 54, 280, line, COL_TEXT, COL_SURFACE);
 
     text_at(12, 90, 280, snap->label[0] != '\0' ? snap->label : "No sink", COL_TEXT, COL_SURFACE);
@@ -586,7 +587,7 @@ static void paint_changes(const portula_snapshot_t *snap)
         snap->battery_step != s_shown.battery_step || snap->jack != s_shown.jack) {
         paint_status(snap);
     }
-    if (snap->link != s_shown.link || snap->sample_hz != s_shown.sample_hz ||
+    if (snap->link != s_shown.link || snap->sample_hz != s_shown.sample_hz || snap->codec != s_shown.codec ||
         strcmp(snap->label, s_shown.label) != 0 ||
         snap->level_step != s_shown.level_step || snap->muted != s_shown.muted ||
         snap->level_known != s_shown.level_known) {

@@ -36,6 +36,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0028](#d-0028-ide-files) | Decided | `.cursor/` and `.vscode/` stay local |
 | [D-0029](#d-0029-a1s-pin-probe) | Decided | Audio Kit pin probe is a default-off pass of this image |
 | [D-0030](#d-0030-core-pack) | Undecided | Which pack replaces the M5GO Bottom |
+| [D-0031](#d-0031-aac-heap-probe) | Decided | AAC heap probe is a default-off pass of this image |
 
 ## Decided
 
@@ -77,8 +78,8 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 ### D-0006 PCM
 
 - **Status:** Decided
-- **Choice:** 16-bit stereo at 44.1 kHz or 48 kHz. This chip does not resample. SBC is the A2DP codec that must work. AAC waits until SBC has passed on that board and the free heap is recorded.
-- **Source:** The Postern codec contract, kept on 2026-11-23 because the RAM limit on an ESP32 without PSRAM is unchanged.
+- **Choice:** 16-bit stereo at 44.1 kHz or 48 kHz. This chip does not resample. SBC is the A2DP codec that must work. The source registers MPEG-4 AAC LC at 44.1 kHz, then the same codec at 48 kHz, then SBC. The stream is AAC when the sink accepts one of those rates. Otherwise the stream is SBC. One session opens one encoder.
+- **Source:** The Postern codec contract, kept on 2026-11-23 because the RAM limit on an ESP32 without PSRAM is unchanged. On 2026-11-28 the `aac-heap` pass opened the encoder beside the SBC encoder and closed it again ([roadmap](roadmap.md)). The same day the source was asked to prefer AAC, with SBC as the fallback.
 - **Consequence:** [P-0004](pitfalls.md#p-0004-sbc-first), [P-0005](pitfalls.md#p-0005-no-resample).
 
 ### D-0007 UI
@@ -199,6 +200,13 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Choice:** The Figure 7 measurement is `probe/` in this image. `CONFIG_PORTULA_A1S_PIN_PROBE` stays off in `sdkconfig.defaults`. The bench build appends `probe/sdkconfig.defaults` and writes its `sdkconfig` under `build/a1s-pin-probe/`. That file sets an 8 MB image header for this kit. `test/run` does not build that pass. The pass scans both I2C labels, programs the ES8388, lets the codec drive the bit clock while the ESP32 drives only MCLK on GPIO0, clears ADC power-down before counting GPIO25, powers the DACs with their outputs left off only if GPIO25 is still, then drives BCLK on GPIO27 and LRCK on GPIO25. Register 43 is written while register 2 is still held. After those clocks the level writes are tried again, and register 2 is released only when register 3 and register 14 read back. It counts edges on GPIO35 for LINPUT1/RINPUT1 and again for LINPUT2/RINPUT2 on that same clock. It does not clock GPIO5. It then reads the six keys and the headphone-jack switch. It does not drive DSDIN, ShutDown, the LEDs, or the Waveshare wires. GPIO0 is released after each clock trial.
 - **Source:** Project request, 2026-11-27. The module specification photographs one schematic twice, and the kit page does not say which label is on the board. The procedure has to be in the tree other people clone. On 2026-11-28 the ASDOUT count gained the same register 43 write and register 2 release the Core image uses. The 2026-11-27 count left the serial port in reset ([hardware](hardware.md)).
 - **Consequence:** [operations](operations.md), [hardware](hardware.md), [software](software.md). The 2026-11-27 `result:` line and the 2026-11-28 `asdout result:` line are recorded in [hardware](hardware.md). The Audio Kit GPIO symbols stay unset. Naming GPIO35 does not close [D-0017](#d-0017-a1s-kit). There is no second application ([P-0044](pitfalls.md#p-0044-one-image), [P-0062](pitfalls.md#p-0062-a1s-pin-probe)).
+
+### D-0031 AAC heap probe
+
+- **Status:** Decided
+- **Choice:** The AAC open on the Core Basic is `probe/` in this image. `CONFIG_PORTULA_AAC_HEAP_PROBE` stays off in `sdkconfig.defaults`. The bench build appends `probe/sdkconfig.aac-heap` and writes its `sdkconfig` under `build/aac-heap-probe/`. That file turns on `AUDIO_ENCODER_AAC_SUPPORT` and does not set a flash size. `test/run` does not build that pass. On the first SBC stream the encoder task opens one AAC encoder at 44.1 kHz, stereo, 16-bit, 128 kbit/s, raw, logs the free heap, the minimum free heap, and the largest block, encodes one silent frame, and closes the encoder. The product source registers AAC and SBC ([P-0086](pitfalls.md#p-0086-aac-source)).
+- **Source:** Project request, 2026-11-28. During an SBC stream the diagnostics read a free heap moving through the 140000s, a minimum of 140116, and a largest block of 110592. The same day the pass logged the open beside that encoder ([roadmap](roadmap.md)).
+- **Consequence:** [operations](operations.md), [software](software.md), [roadmap](roadmap.md). The pass does not register an AAC endpoint, and a log is not a passed session ([P-0004](pitfalls.md#p-0004-sbc-first), [P-0006](pitfalls.md#p-0006-external-codec), [P-0069](pitfalls.md#p-0069-discover-window), [P-0085](pitfalls.md#p-0085-aac-heap-probe)).
 
 ## Undecided
 

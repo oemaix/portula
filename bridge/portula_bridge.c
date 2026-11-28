@@ -140,6 +140,7 @@ static void nvs_load(void)
     s_snap.backlight = s_bl;
     copy_label(s_snap.label, "No sink");
     s_snap.sample_hz = 44100;
+    s_snap.codec = PORTULA_CODEC_SBC;
     s_snap.jack = PORTULA_JACK_UNKNOWN;
     s_snap.battery_known = false;
 
@@ -262,6 +263,7 @@ static void start_mode(void)
     snap_lock();
     s_snap.mode = PORTULA_MODE_LINE_BT;
     s_snap.sample_hz = 44100;
+    s_snap.codec = PORTULA_CODEC_SBC;
     level = s_snap.level_step;
     muted = s_snap.muted;
     snap_unlock();
@@ -342,6 +344,7 @@ static void on_bt(const portula_bt_evt_t *evt)
             portula_a2dp_set_conn(0, 0);
             snap_lock();
             s_snap.link = PORTULA_LINK_DOWN;
+            s_snap.codec = PORTULA_CODEC_SBC;
             copy_label(s_snap.label, "No sink");
             memset(s_snap.meter, 0, sizeof(s_snap.meter));
             s_snap.clip = false;
@@ -373,9 +376,21 @@ static void on_bt(const portula_bt_evt_t *evt)
             }
         }
         break;
-    case PORTULA_BT_CFG:
-        if (evt->mcc.type != ESP_A2D_MCT_SBC) {
-            ESP_LOGW(TAG, "refusing non-sbc config");
+    case PORTULA_BT_CFG: {
+        uint8_t codec = PORTULA_CODEC_SBC;
+        if (evt->mcc.type == ESP_A2D_MCT_M24) {
+            const esp_a2d_cie_m24_t *m24 = &evt->mcc.cie.m24_info;
+            portula_aac_choice_t aac;
+            portula_aac_choose(&aac, true, m24->obj_type, m24->samp_freq1, m24->samp_freq2, m24->ch, m24->br1, m24->br2,
+                               m24->br3);
+            if (!aac.ok) {
+                ESP_LOGW(TAG, "refusing aac config");
+                break;
+            }
+            codec = PORTULA_CODEC_AAC;
+            ESP_LOGI(TAG, "aac cfg %lu Hz bitrate %d", (unsigned long)aac.sample_hz, aac.bitrate);
+        } else if (evt->mcc.type != ESP_A2D_MCT_SBC) {
+            ESP_LOGW(TAG, "refusing codec %u", (unsigned)evt->mcc.type);
             break;
         }
         s_mcc = evt->mcc;
@@ -383,7 +398,7 @@ static void on_bt(const portula_bt_evt_t *evt)
         {
             uint32_t hz = portula_a2dp_rate_from_mcc(&s_mcc);
             snap_lock();
-            bool change = hz != s_snap.sample_hz;
+            bool change = hz != s_snap.sample_hz || codec != s_snap.codec;
             snap_unlock();
             if (change && portula_encoder_running() && !portula_encoder_stop()) {
                 ESP_LOGE(TAG, "keeping the i2s rate, encoder still running");
@@ -392,12 +407,14 @@ static void on_bt(const portula_bt_evt_t *evt)
             portula_codec_set_rate(hz);
             snap_lock();
             s_snap.sample_hz = hz;
+            s_snap.codec = codec;
             snap_unlock();
             if (s_audio) {
                 portula_encoder_start(&s_mcc);
             }
         }
         break;
+    }
     case PORTULA_BT_FOUND:
         if (!portula_inquiry_keep(evt->has_cod, evt->cod, known_peer(evt->addr))) {
             break;
