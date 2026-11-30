@@ -1,0 +1,12 @@
+# Audio Kit product image. Append after sdkconfig.defaults.
+# The 2026-11-27 boot read chip revision v3.1 and flash 8192k.
+# V1.1 states 4 MB. This header follows the boot reading (hardware.md).
+# The Core Basic image does not take this flash size.
+
+CONFIG_PORTULA_BOARD_A1S=y
+# CONFIG_PORTULA_BOARD_UNSET is not set
+# CONFIG_PORTULA_BOARD_CORE_BASIC is not set
+# CONFIG_PORTULA_BOARD_ATOM_LITE is not set
+# CONFIG_ESPTOOLPY_FLASHSIZE_2MB is not set
+# CONFIG_ESPTOOLPY_FLASHSIZE_4MB is not set
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y

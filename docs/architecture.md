@@ -18,7 +18,7 @@ Starting one mode stops the others. A second module is not added to keep Wi-Fi a
 | Order | Target | What it must provide | When |
 | --- | --- | --- | --- |
 | First | Core Basic PCB 2018.03 + Module Audio (M144) + M5GO Bottom (A014) | 320×240 TN panel, three buttons, an ES8388, a battery. The bottom board shares I2S pins with the module. A replacement pack is open ([D-0030](decisions.md#d-0030-core-pack)) | Phase 1 and phase 2 |
-| First | ESP32-Audio-Kit V2.2 + Waveshare 2.4inch LCD Module | ESP32-A1S with an ES8388, six keys, jacks, and a 240×320 ILI9341 on 4-wire SPI. The kit PCB has no panel of its own | End of phase 2 |
+| First | ESP32-Audio-Kit V2.2 + Waveshare 2.4inch LCD Module | ESP32-A1S with an ES8388, six keys, jacks, and a 240×320 ILI9341 on 4-wire SPI. The kit PCB has no panel of its own | Phase 1 source path. Bluetooth to the jack is the end of phase 2 |
 | Later | Atom Lite + codec board + Atomic Battery Base | One button, one RGB LED, no screen. The codec board has to include a DAC before phase 2 | After that board exists |
 
 Details and the unchecked items are [hardware](hardware.md).
@@ -41,4 +41,4 @@ The screen posts a command. The bridge publishes one snapshot: mode, link, a sho
 
 ## What this image runs
 
-`app_main` logs the profile. On the Core Basic profile it starts NVS and line to Bluetooth: the ES8388 ADC as I2S slave, an SBC A2DP source, the three face buttons, and the TN panel. It does not call `esp_wifi_init`. The Audio Kit and Atom Lite profiles do not open a bus. Phase 1 does not assign DOUT to I2S, so the bottom-board lamps are not clocked. SCLK and DIN stay loaded until those parts are lifted ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)).
+`app_main` logs the profile. On the Core Basic profile and on the Audio Kit profile it starts NVS and line to Bluetooth: the ES8388 ADC as I2S slave, an SBC A2DP source, the three face buttons, and the panel. It does not call `esp_wifi_init`. The Atom Lite profile does not open a bus. Phase 1 does not assign DOUT to I2S. On the Core the bottom-board lamps stay unclocked, and SCLK and DIN stay loaded until those parts are lifted ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). On the kit, DSDIN is held idle.

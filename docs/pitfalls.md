@@ -97,8 +97,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0015 Phase creep
 
 - **Status:** Open
-- **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not open the Audio Kit codec or panel profile before the end of phase 2. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, the word clock, and the Waveshare cable for this kit are recorded. The 2026-11-28 count named ASDOUT as GPIO35. The profile stays unassigned until that assignment, including CS on GPIO13, and a run of line-to-Bluetooth and Bluetooth-to-the-jack, are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen), [D-0033](decisions.md#d-0033-audio-kit-dip)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)). The AAC heap pass records the open and does not register the endpoint ([D-0031](decisions.md#d-0031-aac-heap-probe)).
+- **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not add an A2DP sink, Wi-Fi, or card playback while the Audio Kit profile runs the phase-1 path. Do not start the Atom Lite drivers while that board is unbuilt.
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. The Audio Kit profile is assigned and it runs the phase-1 path ([D-0017](decisions.md#d-0017-a1s-kit)). A heard run of line-to-Bluetooth and Bluetooth-to-the-jack is still the bench ([D-0003](decisions.md#d-0003-boards)). The sink mode is not in this image. The bench pass does not replace that assignment ([D-0029](decisions.md#d-0029-a1s-pin-probe)). The AAC heap pass records the open and does not register the endpoint ([D-0031](decisions.md#d-0031-aac-heap-probe)).
 
 ### P-0016 One navigation model
 
@@ -116,7 +116,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not paint a 320×240 frame from the main task. Do not decide the color of every pixel in a loop on that task. Do not leave `CONFIG_ESP_MAIN_TASK_STACK_SIZE` at 3584 once a panel is brought up.
-- **Why:** On the Core2 the first paint overflowed 3584 bytes and the chip reboot-looped (`A stack overflow in task main`). A per-pixel walk took seconds and blocked input. Blocks are filled as areas. This ESP32's LCD SPI cannot DMA from PSRAM. `sdkconfig.defaults` sets 16384 so the first panel change does not repeat that overflow. Re-measure on the Core Basic panel, which is 320×240 SPI. The Audio Kit panel is the Waveshare module ([D-0026](decisions.md#d-0026-audio-kit-screen)). The measurement for that profile waits until [D-0017](decisions.md#d-0017-a1s-kit) assigns its pins. Do not copy the Core2 GPIO map with the stack size.
+- **Why:** On the Core2 the first paint overflowed 3584 bytes and the chip reboot-looped (`A stack overflow in task main`). A per-pixel walk took seconds and blocked input. Blocks are filled as areas. This ESP32's LCD SPI cannot DMA from PSRAM. `sdkconfig.defaults` sets 16384 so the first panel change does not repeat that overflow. Re-measure on the Core Basic panel, which is 320×240 SPI. The Audio Kit panel is the Waveshare module ([D-0026](decisions.md#d-0026-audio-kit-screen)). The pins are assigned ([D-0017](decisions.md#d-0017-a1s-kit)). Re-measure on that panel when the kit image is flashed. Do not copy the Core2 GPIO map with the stack size.
 
 ### P-0019 Leftover sdkconfig
 
@@ -152,7 +152,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not invent ESP32-A1S pins, jack wiring, flash size, or a codec address from a secondary article.
-- **Why:** The V2.2 schematic and the V1.1 datasheet are in `docs/3rd-party/` and they are this board. Figure 7 of the module specification is a blurred schematic and it labels the bit clock and the I2C pair twice ([hardware](hardware.md)). Both labels stay written down. A test on this module picks one. A profile that is unset does not open a bus ([D-0017](decisions.md#d-0017-a1s-kit)).
+- **Why:** The V2.2 schematic and the V1.1 datasheet are in `docs/3rd-party/` and they are this board. Figure 7 of the module specification is a blurred schematic and it labels the bit clock and the I2C pair twice ([hardware](hardware.md)). Both labels stay written down. The second label is the profile ([D-0017](decisions.md#d-0017-a1s-kit)). An unset profile does not open a bus.
 
 ### P-0025 Pairing needs the screen
 
@@ -332,12 +332,12 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not init the 2018.03 Core panel with the IPS color correction from M5Stack library v0.2.8. Do not treat that panel as the ILI9342C IPS part named on the current Basic page. Do not use MADCTL `0x68` on it.
-- **Why:** The 2019.7 change is TN to IPS, and that library fix exists because the two panels invert each other. This PCB is marked 2018.03, and the picture looks like the TN panel. The SPI pins stay the 2017 sheet ([hardware](hardware.md)). Landscape with the buttons along the bottom is MADCTL `0x08`. `0x68` exchanges rows and columns, so the top row of the 320×240 frame sits on the right.
+- **Why:** The 2019.7 change is TN to IPS, and that library fix exists because the two panels invert each other. This PCB is marked 2018.03, and the picture looks like the TN panel. The SPI pins stay the 2017 sheet ([hardware](hardware.md)). Landscape with the buttons along the bottom is MADCTL `0x08`. `0x68` exchanges rows and columns, so the top row of the 320×240 frame sits on the right. The ILI9341 on the Audio Kit is a different memory ([P-0092](#p-0092-kit-panel)).
 
 ### P-0055 Audio Kit codec pins
 
 - **Status:** Open
-- **Avoid:** Do not put the Audio Kit codec pins into the profile before [D-0017](decisions.md#d-0017-a1s-kit) closes. Do not clock GPIO5 as the bit clock on this kit.
+- **Avoid:** Do not clock GPIO5 as the bit clock on this kit. The profile uses GPIO27 ([D-0017](decisions.md#d-0017-a1s-kit)).
 - **Why:** One label wires GPIO23 to SCL, GPIO18 to SDA, and GPIO5 to the bit clock. Those are KEY4, KEY5, and KEY6. The other label uses GPIO32, GPIO33, and GPIO27. On 2026-11-27 this kit answered `0x10` on GPIO33 and GPIO32. With the codec as serial master and the ESP32 driving only MCLK, GPIO27 changed 30654 times and GPIO5 stayed at 1. GPIO25 stayed at 1 in that listen ([hardware](hardware.md)). A press on the wrong guess loads the codec, or the link never starts.
 
 ### P-0056 Second framework
@@ -362,7 +362,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not turn `test/` into a second ESP-IDF application, a `firmware/` tree, or another `main/`. Do not apt-install a compiler for it. Do not treat a green host run as a flash or as audio leaving the jack.
-- **Why:** The host suite links `logic/` and the font with the compiler already inside the IDF environment, then `test/run` builds the one image ([D-0004](decisions.md#d-0004-one-image), [D-0027](decisions.md#d-0027-github-checks)). Hearing the bridge stays a later test on a board ([P-0045](#p-0045-build-is-not-a-listening-test)).
+- **Why:** The host suite links `logic/` and the font with the compiler already inside the IDF environment, then `test/run` builds `build/core-basic` and `build/audio-kit` ([D-0004](decisions.md#d-0004-one-image), [D-0017](decisions.md#d-0017-a1s-kit), [D-0027](decisions.md#d-0027-github-checks)). Hearing the bridge stays a later test on a board ([P-0045](#p-0045-build-is-not-a-listening-test)).
 
 ### P-0060 Panel color buffer
 
@@ -379,8 +379,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0062 A1S pin probe
 
 - **Status:** Open
-- **Avoid:** Do not put the Audio Kit pin probe in its own ESP-IDF project, `examples/` tree, or `firmware/` tree. Do not enable it from `sdkconfig.defaults` or from `test/run`. Do not copy either Figure 7 label into the Audio Kit profile because the probe logged it. Do not flash the probe at a Core Basic that is still on the UART.
-- **Why:** The probe is one default-off pass of this image ([D-0029](decisions.md#d-0029-a1s-pin-probe), [P-0044](#p-0044-one-image)). Its build directory is `build/a1s-pin-probe/`, so the product `sdkconfig` stays the product. The 8 MB header belongs to that directory. A `result:` line or a `bclk result:` line is a reading. [D-0017](decisions.md#d-0017-a1s-kit) closes when that reading is written into [hardware](hardware.md) and the profile is assigned in the same change. The Waveshare wires stay off the kit for this pass.
+- **Avoid:** Do not put the Audio Kit pin probe in its own ESP-IDF project, `examples/` tree, or `firmware/` tree. Do not enable it from `sdkconfig.defaults`, from a board fragment, or from `test/run`. Do not copy a probe log into a product directory and call that a new pin. Do not flash the probe at a Core Basic that is still on the UART.
+- **Why:** The probe is one default-off pass of this image ([D-0029](decisions.md#d-0029-a1s-pin-probe), [P-0044](#p-0044-one-image)). Its build directory is `build/a1s-pin-probe/`, so a product directory stays the product. The 8 MB header also belongs to `build/audio-kit/`. A `result:` line or a `bclk result:` line is a reading. [D-0017](decisions.md#d-0017-a1s-kit) assigned the second label from the record in [hardware](hardware.md). The Waveshare wires stay off the kit for this pass.
 
 ### P-0063 Audio Kit word clock
 
@@ -512,7 +512,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not treat ILI9341 note 1 as permission to hold CSX at ground on the 4-wire serial interface. Do not close [D-0017](decisions.md#d-0017-a1s-kit) on that note.
-- **Why:** The pin table says CSX can be permanently fixed low in MPU interface mode only. Note 1 limits the sentence about no abnormal visible effect to Parallel interface mode. The 4-line serial table shows CSX low during a transfer. The write sequence initializes the serial interface while CSX is high, and a falling edge on CSX starts the transmission ([hardware](hardware.md)). This module is 4-wire SPI. The cable drives CS from GPIO13, the JTAG header pin MTCK ([D-0033](decisions.md#d-0033-audio-kit-dip), [P-0091](#p-0091-audio-kit-dip)). Note 1 is not a reason to move that wire back to ground. The panel driver still requires a CS GPIO. The profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) closes.
+- **Why:** The pin table says CSX can be permanently fixed low in MPU interface mode only. Note 1 limits the sentence about no abnormal visible effect to Parallel interface mode. The 4-line serial table shows CSX low during a transfer. The write sequence initializes the serial interface while CSX is high, and a falling edge on CSX starts the transmission ([hardware](hardware.md)). This module is 4-wire SPI. The cable drives CS from GPIO13, the JTAG header pin MTCK ([D-0033](decisions.md#d-0033-audio-kit-dip), [P-0091](#p-0091-audio-kit-dip)). Note 1 is not a reason to move that wire back to ground. The panel driver still requires a CS GPIO. The profile assigns that pin as GPIO13 ([D-0017](decisions.md#d-0017-a1s-kit)).
 
 ### P-0085 AAC heap probe
 
@@ -554,4 +554,16 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not turn DIP position 1 or 2 on while CS is on MTCK. Do not turn position 4 off. Do not turn position 3 off while the card is in use. Do not use a 4-bit slot or the SPI card mode. Do not use GPIO12 or GPIO14 as the screen CS. Do not leave the card in the socket at reset.
-- **Why:** The product DIP is 00110 from position 1, 0 off and 1 on ([D-0033](decisions.md#d-0033-audio-kit-dip)). Position 4 on connects GPIO13 to the JTAG MTCK pin, which is the screen CS. Position 2 on shorts TF DATA3 to that wire. Position 1 on lets KEY2 ground it. Position 3 on connects GPIO15 to TF CMD. The 1-bit bus is CLK GPIO14, CMD GPIO15, and DATA0 GPIO2. Width 4 and the SPI card mode need DATA3, and that pin is the screen CS. GPIO12 is DATA2. The DIP does not lift it, and GPIO12 high at reset selects 1.8 V flash. A card seated at reset can hold that pin high. GPIO14 is the card clock ([P-0090](#p-0090-screen-cs-on-mtms)). The profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) assigns this cable.
+- **Why:** The product DIP is 00110 from position 1, 0 off and 1 on ([D-0033](decisions.md#d-0033-audio-kit-dip)). Position 4 on connects GPIO13 to the JTAG MTCK pin, which is the screen CS. Position 2 on shorts TF DATA3 to that wire. Position 1 on lets KEY2 ground it. Position 3 on connects GPIO15 to TF CMD. The 1-bit bus is CLK GPIO14, CMD GPIO15, and DATA0 GPIO2. Width 4 and the SPI card mode need DATA3, and that pin is the screen CS. GPIO12 is DATA2. The DIP does not lift it, and GPIO12 high at reset selects 1.8 V flash. A card seated at reset can hold that pin high. GPIO14 is the card clock ([P-0090](#p-0090-screen-cs-on-mtms)). The profile assigns this cable ([D-0017](decisions.md#d-0017-a1s-kit)).
+
+### P-0092 Kit panel
+
+- **Status:** Open
+- **Avoid:** Do not init the ILI9341 with the Core MADCTL `0x08`. Do not set MY or MX from a guess. Do not skip the software reset when the reset GPIO is unset.
+- **Why:** The glass is 240 by 320. MADCTL `0x08` leaves MV clear, so a column address of 319 is outside that memory. `0x28` is `0x08` with MV set, and the window is 320×240. The BGR bit stays set. A red and blue swap on this glass has not been seen. MY and MX stay clear until a look at the glass. RST is tied to EN. A restart that leaves EN high does not pulse the controller, so the init sends `0x01` and waits 120 ms. The Core TN stays at `0x08` ([P-0054](#p-0054-core-basic-panel), [hardware](hardware.md)).
+
+### P-0093 Audio Kit backlight
+
+- **Status:** Open
+- **Avoid:** Do not PWM GPIO21 on the Audio Kit. Do not dim that net with a duty cycle.
+- **Why:** GPIO21 is the Waveshare BL pin and both NS4150C CTRL pins. High turns the backlight on and takes the amplifiers out of shutdown. Low turns the backlight off and shuts both amplifiers down. A 5 kHz LEDC duty chops CTRL. The Core backlight stays a PWM. After the dim timeout this image drives the kit pin low ([hardware](hardware.md)).

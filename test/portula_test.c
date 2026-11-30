@@ -909,6 +909,36 @@ static void test_tree_locks(void)
     CHECK(file_has_line("probe/sdkconfig.aac-heap", "CONFIG_AUDIO_ENCODER_AAC_SUPPORT=y"));
     CHECK(!file_has_line("probe/sdkconfig.aac-heap", "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y"));
     CHECK(!file_has_line("sdkconfig.defaults", "CONFIG_IDF_TARGET=\"esp32s3\""));
+    CHECK(!file_has_line("sdkconfig.defaults", "CONFIG_PORTULA_BOARD_A1S=y"));
+    CHECK(!file_has_line("sdkconfig.defaults", "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y"));
+    CHECK(file_has_line("boards/core-basic/sdkconfig.defaults", "CONFIG_PORTULA_BOARD_CORE_BASIC=y"));
+    CHECK(file_has_line("boards/core-basic/sdkconfig.defaults", "CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y"));
+    CHECK(!file_has_line("boards/core-basic/sdkconfig.defaults", "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y"));
+    CHECK(file_has_line("boards/audio-kit/sdkconfig.defaults", "CONFIG_PORTULA_BOARD_A1S=y"));
+    CHECK(file_has_line("boards/audio-kit/sdkconfig.defaults", "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y"));
+    CHECK(!file_has_line("boards/audio-kit/sdkconfig.defaults", "CONFIG_PORTULA_BOARD_CORE_BASIC=y"));
+    CHECK(file_has_line("test/run", "board_build core-basic"));
+    CHECK(file_has_line("test/run", "board_build audio-kit"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 36 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 19 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 18 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 23 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 22 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 13 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 5 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 21 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 33 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 32 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 0x10 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 0 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 27 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 25 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 26 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("main/Kconfig.projbuild", "    default 35 if PORTULA_BOARD_A1S"));
+    CHECK(file_has_line("ui/portula_panel.c", "    const uint8_t madctl = 0x28;"));
+    CHECK(file_has_line("ui/portula_panel.c", "    const uint8_t madctl = 0x08;"));
+    CHECK(file_has_line("ui/portula_panel.c", "        cmd(0x01, NULL, 0);"));
+    CHECK(file_has_line("ui/portula_panel.c", "        gpio_set_level((gpio_num_t)s_bl, full ? 1 : 0);"));
 }
 
 int main(void)

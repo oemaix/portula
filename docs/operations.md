@@ -56,16 +56,43 @@ build: add git to the devshell
 
 ## Image
 
-From this shell, in the repository root:
+From this shell, in the repository root. Each board has its own directory. The log line `board profile:` is the check after a flash.
 
 ```sh
-idf.py set-target esp32
-idf.py build
+idf.py -B build/core-basic \
+    -DSDKCONFIG=build/core-basic/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/core-basic/sdkconfig.defaults" \
+    set-target esp32
+idf.py -B build/core-basic \
+    -DSDKCONFIG=build/core-basic/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/core-basic/sdkconfig.defaults" \
+    build
+idf.py -B build/core-basic \
+    -DSDKCONFIG=build/core-basic/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/core-basic/sdkconfig.defaults" \
+    -p <port> flash monitor
 ```
 
-`idf.py` enters its install through bubblewrap and needs a mount namespace ([P-0041](pitfalls.md#p-0041-fhs-namespace)). Flash with `idf.py -p` and the port chosen at that moment. This page does not name a port, a baud rate, or an offset. The container bind-mounts every host `ttyUSB*` and `ttyACM*` node onto `/dev` while it runs ([P-0040](pitfalls.md#p-0040-serial-device-node)).
+```sh
+idf.py -B build/audio-kit \
+    -DSDKCONFIG=build/audio-kit/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/audio-kit/sdkconfig.defaults" \
+    set-target esp32
+idf.py -B build/audio-kit \
+    -DSDKCONFIG=build/audio-kit/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/audio-kit/sdkconfig.defaults" \
+    build
+idf.py -B build/audio-kit \
+    -DSDKCONFIG=build/audio-kit/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/audio-kit/sdkconfig.defaults" \
+    -p <port> flash monitor
+```
 
-Delete a generated `sdkconfig` after changing `sdkconfig.defaults`. The generated file is gitignored and it wins ([P-0019](pitfalls.md#p-0019-leftover-sdkconfig)).
+`<port>` is the node chosen when the cable is plugged in. This page does not name one. `test/run` builds both directories and does not flash. A bare `idf.py build` writes `build/` and keeps the Kconfig default, Core Basic, without the board flash size. That directory is not one of the two product images.
+
+`idf.py` enters its install through bubblewrap and needs a mount namespace ([P-0041](pitfalls.md#p-0041-fhs-namespace)). The container bind-mounts every host `ttyUSB*` and `ttyACM*` node onto `/dev` while it runs ([P-0040](pitfalls.md#p-0040-serial-device-node)).
+
+Delete a generated `sdkconfig` in that board's build directory after changing `sdkconfig.defaults` or that board's fragment. The generated file is gitignored and it wins ([P-0019](pitfalls.md#p-0019-leftover-sdkconfig)).
 
 ## Audio Kit pin probe
 
@@ -97,7 +124,7 @@ idf.py -B build/a1s-pin-probe \
 
 `<port>` is the node chosen when the cable is plugged in. This page does not name one. The pass prints `result:` for I2C, then `master result:`, then `word result:`, then `asdout result:`. One label, answered at `0x10` or `0x11` on both passes while the other pair is silent, is a reading of that pair. The bit clock is the `master result:` line. The word clock is the `word result:` line. ASDOUT is the `asdout result:` line. Press one key at a time after the bit-clock lines and keep the level changes. GPIO36 and GPIO39 have no internal pull-up, so KEY1 and the jack switch can sit at either level until the contact moves.
 
-That log does not close [D-0017](decisions.md#d-0017-a1s-kit). The change that closes it copies the reading into [hardware](hardware.md) and assigns the profile in the same change. Flash this repository root again, with the product `sdkconfig`, to put the product image back. Do not point that build at `build/a1s-pin-probe`.
+That log is a reading. [D-0017](decisions.md#d-0017-a1s-kit) already assigned the second label from the record in [hardware](hardware.md). Flash `build/audio-kit` to put the product image back. Do not point that build at `build/a1s-pin-probe`.
 
 ## AAC heap probe
 

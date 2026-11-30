@@ -1,0 +1,11 @@
+# Core Basic product image. Append after sdkconfig.defaults.
+# The 2018.03 boot read a GD part and 4096k (hardware.md).
+# The Audio Kit image does not take this flash size.
+
+CONFIG_PORTULA_BOARD_CORE_BASIC=y
+# CONFIG_PORTULA_BOARD_UNSET is not set
+# CONFIG_PORTULA_BOARD_A1S is not set
+# CONFIG_PORTULA_BOARD_ATOM_LITE is not set
+# CONFIG_ESPTOOLPY_FLASHSIZE_2MB is not set
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# CONFIG_ESPTOOLPY_FLASHSIZE_8MB is not set

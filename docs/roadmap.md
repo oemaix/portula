@@ -1,12 +1,12 @@
 # Roadmap
 
-Status: phase 1 in the tree · 2026-11-25
+Status: phase 1 in the tree · 2026-12-01
 
-The image implements phase 1 on the Core Basic profile. The Audio Kit and Atom Lite profiles still log and leave their buses closed. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
+The image implements phase 1 on the Core Basic profile and on the Audio Kit profile. Atom Lite still logs and leaves its buses closed. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
 
 ## Phase 1
 
-Line in to one A2DP sink on the Core Basic stack, with the screen that shows the link and picks a device. The stream is AAC when the sink accepts MPEG-4 AAC LC at 44.1 kHz or 48 kHz, and SBC otherwise ([D-0006](decisions.md#d-0006-pcm)). The vendor sheets and the bench switch are read in [hardware](hardware.md). Codec bring-up still has to lift the M5GO Bottom loads on SCLK, DOUT, and DIN ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). The bench is considering removing that bottom ([D-0030](decisions.md#d-0030-core-pack)). The Audio Kit stays closed in this phase ([D-0003](decisions.md#d-0003-boards)).
+Line in to one A2DP sink on the Core Basic stack, with the screen that shows the link and picks a device. The Audio Kit profile runs that same path. The stream is AAC when the sink accepts MPEG-4 AAC LC at 44.1 kHz or 48 kHz, and SBC otherwise ([D-0006](decisions.md#d-0006-pcm)). The vendor sheets and the bench switch are read in [hardware](hardware.md). Codec bring-up still has to lift the M5GO Bottom loads on SCLK, DOUT, and DIN ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). The bench is considering removing that bottom ([D-0030](decisions.md#d-0030-core-pack)). Atom Lite stays closed ([D-0003](decisions.md#d-0003-boards)).
 
 ## Phase 2
 
@@ -16,7 +16,7 @@ This phase records the memory test and the AAC assessment ([P-0004](pitfalls.md#
 
 On 2026-11-28 the `aac-heap` pass ran on the first SBC stream of the probe image ([D-0031](decisions.md#d-0031-aac-heap-probe)). Before the open the log read free 145868, minimum 145864, largest 110592. The open returned ok: free 91656, minimum 91620, largest 90112, input 4096, output 1736. One silent frame returned ok: free 85744, minimum 81368, largest 81920, 371 bytes. After close the log read free 145672, minimum 81352, largest 110592. The largest block was 110592 again. The minimum stays 81352 for the rest of that boot. The same boot logged `pcm peak 396`. The source now registers that encoder beside SBC. A linked encoder is not a passed session ([P-0006](pitfalls.md#p-0006-external-codec), [P-0086](pitfalls.md#p-0086-aac-source)).
 
-The last step is on the ESP32-Audio-Kit V2.2. The screen is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). I2C and the bit clock are recorded, and the cable is in [hardware](hardware.md). ASDOUT is GPIO35. What remains is assigning the Audio Kit profile, including CS on GPIO13, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on the kit ([D-0017](decisions.md#d-0017-a1s-kit), [D-0033](decisions.md#d-0033-audio-kit-dip)).
+The last step is on the ESP32-Audio-Kit V2.2. The screen is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). I2C, the bit clock, and the cable are assigned in the profile ([D-0017](decisions.md#d-0017-a1s-kit), [hardware](hardware.md)). ASDOUT is GPIO35. What remains is a heard run of line-to-Bluetooth and Bluetooth-to-the-jack on the kit. The sink mode is not in this image.
 
 ## Phase 3
 

@@ -4,10 +4,10 @@ choice PORTULA_BOARD
     prompt "Board profile"
     default PORTULA_BOARD_CORE_BASIC
     help
-        One image, one profile per build (D-0004). Phase 1 opens buses
-        only for the Core Basic stack. The Audio Kit profile stays
-        closed until the end of phase 2 (D-0017). Atom Lite stays
-        unbuilt until that middle board exists (D-0003).
+        One image, one profile per build (D-0004). The Core Basic and
+        the Audio Kit each have a defaults fragment under boards/ and
+        a build directory (D-0017). Atom Lite stays unbuilt until that
+        middle board exists (D-0003).
 
 config PORTULA_BOARD_UNSET
     bool "Unset"
@@ -19,8 +19,9 @@ config PORTULA_BOARD_A1S
     bool "ESP32-A1S kit"
     help
         The 2026-11-27 boot on the bench kit read chip revision v3.1
-        and flash 8192k. V1.1 states 4 MB. The probe image header is
-        8MB (probe/sdkconfig.defaults). GPIO symbols stay unset (D-0017).
+        and flash 8192k. V1.1 states 4 MB. This profile's image header
+        is 8 MB (boards/audio-kit/sdkconfig.defaults). The pins are
+        the second Figure 7 label and the Waveshare cable (D-0017).
 
 config PORTULA_BOARD_ATOM_LITE
     bool "M5 Atom Lite stack"
@@ -31,10 +32,10 @@ config PORTULA_A1S_PIN_PROBE
     bool "Audio Kit pin probe"
     default n
     help
-        Run probe/ instead of the product path (D-0029). The Audio Kit
-        GPIO symbols stay unset (D-0017). Leave this off for the product
-        build. test/run does not enable it. A generated sdkconfig that
-        still has it set wins over the defaults (P-0019).
+        Run probe/ instead of the product path (D-0029). Leave this off
+        for both product builds. test/run does not enable it. A
+        generated sdkconfig that still has it set wins over the
+        defaults (P-0019).
 
 config PORTULA_AAC_HEAP_PROBE
     bool "AAC heap probe"
@@ -53,33 +54,40 @@ config PORTULA_GPIO_BTN_PREV
     int "Left button GPIO, Back (Core face A)"
     range -1 39
     default 39 if PORTULA_BOARD_CORE_BASIC
+    default 36 if PORTULA_BOARD_A1S
     default -1
     help
         Core Basic face A. Input-only. The mark is a triangle pointing left.
-        This key is Back.
+        This key is Back. On the Audio Kit it is KEY1, GPIO36, also
+        input-only (D-0020).
 
 config PORTULA_GPIO_BTN_ACTIVATE
     int "Middle button GPIO, Next (Core face B)"
     range -1 39
     default 38 if PORTULA_BOARD_CORE_BASIC
+    default 19 if PORTULA_BOARD_A1S
     default -1
     help
         Core Basic face B. The mark is a triangle pointing down.
-        This key is Next. The list wraps.
+        This key is Next. The list wraps. On the Audio Kit it is KEY3,
+        GPIO19 (D-0020).
 
 config PORTULA_GPIO_BTN_NEXT
     int "Right button GPIO, Open (Core face C)"
     range -1 39
     default 37 if PORTULA_BOARD_CORE_BASIC
+    default 18 if PORTULA_BOARD_A1S
     default -1
     help
         Core Basic face C. The mark is a circle.
-        This key is Open, OK, and confirm.
+        This key is Open, OK, and confirm. On the Audio Kit it is KEY5,
+        GPIO18 (D-0020).
 
 config PORTULA_GPIO_LCD_MOSI
     int "Panel MOSI"
     range -1 39
     default 23 if PORTULA_BOARD_CORE_BASIC
+    default 23 if PORTULA_BOARD_A1S
     default -1
 
 config PORTULA_GPIO_LCD_MISO
@@ -92,18 +100,21 @@ config PORTULA_GPIO_LCD_CLK
     int "Panel clock"
     range -1 39
     default 18 if PORTULA_BOARD_CORE_BASIC
+    default 22 if PORTULA_BOARD_A1S
     default -1
 
 config PORTULA_GPIO_LCD_CS
     int "Panel chip select"
     range -1 39
     default 14 if PORTULA_BOARD_CORE_BASIC
+    default 13 if PORTULA_BOARD_A1S
     default -1
 
 config PORTULA_GPIO_LCD_DC
     int "Panel data/command"
     range -1 39
     default 27 if PORTULA_BOARD_CORE_BASIC
+    default 5 if PORTULA_BOARD_A1S
     default -1
 
 config PORTULA_GPIO_LCD_RST
@@ -116,23 +127,27 @@ config PORTULA_GPIO_LCD_BL
     int "Panel backlight"
     range -1 39
     default 32 if PORTULA_BOARD_CORE_BASIC
+    default 21 if PORTULA_BOARD_A1S
     default -1
 
 config PORTULA_GPIO_I2C_SDA
     int "I2C SDA"
     range -1 39
     default 21 if PORTULA_BOARD_CORE_BASIC
+    default 33 if PORTULA_BOARD_A1S
     default -1
 
 config PORTULA_GPIO_I2C_SCL
     int "I2C SCL"
     range -1 39
     default 22 if PORTULA_BOARD_CORE_BASIC
+    default 32 if PORTULA_BOARD_A1S
     default -1
 
 config PORTULA_I2C_CODEC_ADDR
     hex "Codec I2C address"
     default 0x10 if PORTULA_BOARD_CORE_BASIC
+    default 0x10 if PORTULA_BOARD_A1S
     default 0x00
     help
         0x00 means unset. The driver writes this address only after a scan
@@ -142,6 +157,7 @@ config PORTULA_GPIO_I2S_MCLK
     int "I2S master clock"
     range -1 39
     default 0 if PORTULA_BOARD_CORE_BASIC
+    default 0 if PORTULA_BOARD_A1S
     default -1
     help
         Core Basic side A, D-0016. GPIO0 is also the boot strap. The
@@ -151,36 +167,44 @@ config PORTULA_GPIO_I2S_BCLK
     int "I2S bit clock"
     range -1 39
     default 13 if PORTULA_BOARD_CORE_BASIC
+    default 27 if PORTULA_BOARD_A1S
     default -1
     help
         Core Basic side A SCLK. The M5GO Bottom ties an infrared LED to
-        this net (P-0051).
+        this net (P-0051). On the Audio Kit the bit clock is GPIO27.
+        GPIO5 is not this clock (P-0055).
 
 config PORTULA_GPIO_I2S_WS
     int "I2S word clock"
     range -1 39
     default 12 if PORTULA_BOARD_CORE_BASIC
+    default 25 if PORTULA_BOARD_A1S
     default -1
     help
-        Core Basic side A LRCK. GPIO12 is a flash-voltage strap. It is
-        driven only after boot.
+        Core Basic side A LRCK. On that board GPIO12 is a flash-voltage
+        strap, and it is driven only after boot. On the Audio Kit the
+        word clock is GPIO25 (D-0017).
 
 config PORTULA_GPIO_I2S_DOUT
     int "I2S data out toward the codec"
     range -1 39
     default 15 if PORTULA_BOARD_CORE_BASIC
+    default 26 if PORTULA_BOARD_A1S
     default -1
     help
-        Core Basic side A DOUT. Phase 1 does not assign this pin to I2S.
-        The M5GO Bottom ties SK6812 data to this net (P-0051).
+        Phase 1 does not assign this pin to I2S. On the Core it is side A
+        DOUT, and the M5GO Bottom ties SK6812 data to that net (P-0051).
+        On the Audio Kit it is DSDIN, GPIO26, and it is held idle.
 
 config PORTULA_GPIO_I2S_DIN
     int "I2S data in from the codec"
     range -1 39
     default 34 if PORTULA_BOARD_CORE_BASIC
+    default 35 if PORTULA_BOARD_A1S
     default -1
     help
-        Core Basic side A DIN. Input-only. The M5GO Bottom ties a
-        MAX4466 to this net through 0 ohm (P-0051).
+        Core Basic side A DIN is GPIO34, input-only. The M5GO Bottom ties
+        a MAX4466 to that net through 0 ohm (P-0051). On the Audio Kit
+        the ADC output is ASDOUT, GPIO35, also input-only (D-0017).
 
 endmenu

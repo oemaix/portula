@@ -1,4 +1,4 @@
-# Host suite, then the image build. A green run is not a flash and not
+# Host suite, then both board builds. A green run is not a flash and not
 # a listening test (P-0045, P-0059, D-0027).
 name: test
 

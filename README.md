@@ -49,11 +49,13 @@ The supported entry is the Nix flake:
 nix develop
 ```
 
-From that shell, in this directory:
+From that shell, in this directory. Each board has its own build directory. The commands are in [docs/operations.md](docs/operations.md).
 
 ```sh
-idf.py set-target esp32
-idf.py build
+idf.py -B build/core-basic \
+    -DSDKCONFIG=build/core-basic/sdkconfig \
+    -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/core-basic/sdkconfig.defaults" \
+    build
 ```
 
 The default terminal profile **Nix Develop** runs the same shell. The container is optional. Details are in [docs/operations.md](docs/operations.md).
@@ -69,7 +71,8 @@ SECURITY.md                 how to report a vulnerability
 logic/                      decisions shared by the image and the host suite
 test/                       host suite (`test/run`)
 CMakeLists.txt              ESP-IDF project entry
-sdkconfig.defaults          ESP32 target, Bluetooth, the large app partition
+sdkconfig.defaults          shared ESP32 target, Bluetooth, the large app partition
+boards/                     one defaults fragment per product board
 main/                       profile, NVS init, start of one mode
 input/                      face buttons to Back, Next, and Activate
 ui/                         panel and the screen stack

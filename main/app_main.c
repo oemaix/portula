@@ -63,7 +63,7 @@ void app_main(void)
 #endif
     log_profile();
 
-#if defined(CONFIG_PORTULA_BOARD_CORE_BASIC)
+#if defined(CONFIG_PORTULA_BOARD_CORE_BASIC) || defined(CONFIG_PORTULA_BOARD_A1S)
     esp_err_t err = nvs_open_store();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "nvs init failed: %s", esp_err_to_name(err));
@@ -72,7 +72,7 @@ void app_main(void)
     portula_bridge_init();
     portula_ui_start();
 #else
-    /* Audio Kit and Atom Lite stay closed in phase 1 (D-0003, D-0017). */
+    /* Atom Lite stays closed until that board exists (D-0003, D-0018). */
     ESP_LOGI(TAG, "phase 1 buses stay closed for this profile");
 #endif
 }

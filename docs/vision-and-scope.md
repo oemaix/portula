@@ -26,8 +26,8 @@ Portula should feel like one small bridge, not like a development kit and not li
 
 ## Phases
 
-Phase 1 is line in to A2DP on the Core Basic, with enough UI to pair and to show the link. Phase 2 is A2DP to the jack on that stack, and its last step is the Audio Kit pin test, including the Waveshare panel, and a run of both Bluetooth modes on the kit. Phase 3 is the AirPlay or DLNA renderer on the jack. Phase 4 is the line sender. Later work does not land in an earlier phase ([P-0015](pitfalls.md#p-0015-phase-creep)).
+Phase 1 is line in to A2DP on the Core Basic, with enough UI to pair and to show the link. The Audio Kit profile runs that same path. Phase 2 is A2DP to the jack on the Core, and its last step is a run of both Bluetooth modes on the kit. Phase 3 is the AirPlay or DLNA renderer on the jack. Phase 4 is the line sender. Later work does not land in an earlier phase ([P-0015](pitfalls.md#p-0015-phase-creep)).
 
 ## This phase
 
-The image is C on ESP-IDF v6.1 at the repository root ([D-0005](decisions.md#d-0005-framework)). Phase 1 is in the tree for the Core Basic profile. It does not start Wi-Fi, an A2DP sink, or the Audio Kit buses.
+The image is C on ESP-IDF v6.1 at the repository root ([D-0005](decisions.md#d-0005-framework)). Phase 1 is in the tree for the Core Basic profile and for the Audio Kit profile. It does not start Wi-Fi or an A2DP sink.

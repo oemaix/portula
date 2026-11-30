@@ -114,18 +114,19 @@ void portula_input_start(portula_input_cb_t on_action, portula_wake_cb_t on_wake
         return;
     }
 
-    uint64_t mask = 0;
     for (int i = 0; i < 3; i++) {
-        mask |= 1ULL << s_keys[i].gpio;
+        int gpio = s_keys[i].gpio;
+        /* GPIO34–39 are input-only and have no pull-up. KEY3 and KEY5 do. */
+        bool pull = gpio >= 0 && gpio <= 33;
+        gpio_config_t io = {
+            .pin_bit_mask = 1ULL << gpio,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = pull ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        ESP_ERROR_CHECK(gpio_config(&io));
     }
-    gpio_config_t io = {
-        .pin_bit_mask = mask,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&io));
 
     if (xTaskCreatePinnedToCore(input_task, "input", 3072, NULL, 4, NULL, 1) != pdPASS) {
         ESP_LOGE(TAG, "input task failed");

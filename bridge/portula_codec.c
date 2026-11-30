@@ -142,10 +142,15 @@ static bool i2s_open(uint32_t sample_hz)
         return false;
     }
     s_hz = sample_hz;
+#if defined(CONFIG_PORTULA_BOARD_CORE_BASIC)
     ESP_LOGW(TAG,
              "M5GO Bottom still loads SCLK GPIO%d (infrared LED) and DIN GPIO%d (MAX4466). "
              "Leaving the lamps off does not lift those nets (P-0051). DOUT GPIO%d stays off I2S.",
              CONFIG_PORTULA_GPIO_I2S_BCLK, CONFIG_PORTULA_GPIO_I2S_DIN, CONFIG_PORTULA_GPIO_I2S_DOUT);
+#else
+    ESP_LOGI(TAG, "i2s rx mclk %d bclk %d ws %d din %d", CONFIG_PORTULA_GPIO_I2S_MCLK,
+             CONFIG_PORTULA_GPIO_I2S_BCLK, CONFIG_PORTULA_GPIO_I2S_WS, CONFIG_PORTULA_GPIO_I2S_DIN);
+#endif
     return true;
 }
 

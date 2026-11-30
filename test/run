@@ -1,5 +1,5 @@
 #!/bin/sh
-# Host suite, then the one image. A green run is not a listening test.
+# Host suite, then both board images. A green run is not a listening test.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -16,5 +16,18 @@ gcc -std=gnu11 -Wall -Wextra -Werror \
     test/portula_test.c logic/portula_logic.c ui/portula_font.c
 ./test/portula-test
 
-idf.py set-target esp32
-idf.py build
+board_build() {
+    name=$1
+    defaults="sdkconfig.defaults;boards/${name}/sdkconfig.defaults"
+    idf.py -B "build/${name}" \
+        -DSDKCONFIG="build/${name}/sdkconfig" \
+        -DSDKCONFIG_DEFAULTS="${defaults}" \
+        set-target esp32
+    idf.py -B "build/${name}" \
+        -DSDKCONFIG="build/${name}/sdkconfig" \
+        -DSDKCONFIG_DEFAULTS="${defaults}" \
+        build
+}
+
+board_build core-basic
+board_build audio-kit

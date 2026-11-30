@@ -22,7 +22,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0014](#d-0014-jacks) | Decided | Confirm each jack before selecting a codec mux |
 | [D-0015](#d-0015-gitignore) | Decided | Scratch, vendor copies, build output, and `.env` stay untracked |
 | [D-0016](#d-0016-core-basic-map) | Decided | 2018.03 Core: M144 side A, one cell in the GO Bottom |
-| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit ASDOUT is GPIO35. CS is GPIO13. The audio run stays open |
+| [D-0017](#d-0017-a1s-kit) | Decided | Audio Kit pins assigned. The heard run stays on the bench |
 | [D-0018](#d-0018-atom-codec) | Undecided | Atom Lite codec, which must include a DAC |
 | [D-0019](#d-0019-network-sender) | Undecided | AirPlay and DLNA roles for the line sender |
 | [D-0020](#d-0020-button-map) | Decided | KEY1 Back, KEY3 Next, KEY5 Activate |
@@ -61,7 +61,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** Bring up the M5 Core Basic (2018.3) with Module Audio and the M5 GO Bottom, and the ESP32-Audio-Kit V2.2 with the Waveshare 2.4inch LCD Module, before the M5 Atom Lite stack.
 - **Source:** Project decision, 2026-11-23. The Atom Lite middle board is still unbuilt. On 2026-11-24 the audio module was named M144 and the kit was named the ESP32-Audio-Kit V2.2. The same day the kit moved to the end of phase 2. On 2026-11-25 the screen was named ([D-0026](#d-0026-audio-kit-screen)). The kit GPIO assignment stays open until that test.
-- **Consequence:** Phase 1 and phase 2 land on the Core Basic. The last step of phase 2 is the Audio Kit pin-map test and a run of line-to-Bluetooth and Bluetooth-to-the-jack on that board ([roadmap](roadmap.md), [D-0017](#d-0017-a1s-kit)). The Atom Lite profile exists so the image has one place to name it, and no driver is written for it until the board exists.
+- **Consequence:** Phase 1 and phase 2 land on the Core Basic. The Audio Kit pins are assigned ([D-0017](#d-0017-a1s-kit)). The last step of phase 2 is a run of line-to-Bluetooth and Bluetooth-to-the-jack on that board ([roadmap](roadmap.md)). The Atom Lite profile exists so the image has one place to name it, and no driver is written for it until the board exists.
 
 ### D-0004 One image
 
@@ -161,12 +161,19 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Source:** Bench reading, 2026-11-24. The PCB mark, the USB-C trial, and the TN panel are recorded in [hardware](hardware.md).
 - **Consequence:** Those five GPIOs are the I2S map for this profile. GPIO13, GPIO15, and GPIO34 are still tied to the bottom board ([P-0051](pitfalls.md#p-0051-audio-and-go-bottom)). Do not put the Core cell back in beside the bottom cell ([P-0021](pitfalls.md#p-0021-parallel-cells)). A pack that leaves those pins open is [D-0030](#d-0030-core-pack). This choice still names the GO cell until that closes. The face-button actions are [ui design](ui-design.md#actions). The Audio Kit keys stay [D-0020](#d-0020-button-map).
 
+### D-0017 A1S kit
+
+- **Status:** Decided
+- **Choice:** The Audio Kit profile uses the second Figure 7 label and the Waveshare cable. SDA is GPIO33, SCL is GPIO32, and the address is `0x10`. The bit clock is GPIO27, the word clock is GPIO25, and ASDOUT is GPIO35. DSDIN is GPIO26 and stays off I2S. MCLK is GPIO0. The screen is DIN GPIO23, SCK GPIO22, CS GPIO13, DC GPIO5, and BL GPIO21. RST stays unset. KEY1 GPIO36 is Back, KEY3 GPIO19 is Next, and KEY5 GPIO18 is Activate. The image header is 8 MB. This profile starts NVS, the bridge, and the panel.
+- **Source:** Closed 2026-12-01. The 2026-11-27 bench answered the second label at `0x10`. The 2026-11-28 count named ASDOUT as GPIO35. The boot read chip revision v3.1 and flash 8192k. The cable and the DIP are [D-0033](#d-0033-audio-kit-dip). Those pins were already in [hardware](hardware.md). This change copies them into the profile.
+- **Consequence:** The `PORTULA_BOARD_A1S` defaults in `main/Kconfig.projbuild`. `boards/audio-kit/sdkconfig.defaults`. `app_main` starts the phase-1 path for this profile and for the Core. MADCTL on this glass is `0x28`. GPIO21 is driven as a level ([hardware](hardware.md)). Atom Lite stays closed ([D-0018](#d-0018-atom-codec)). A heard run of line-to-Bluetooth and Bluetooth-to-the-jack is still the bench. The sink mode is not in this image. Card playback is not added ([D-0033](#d-0033-audio-kit-dip)).
+
 ### D-0020 Button map
 
 - **Status:** Decided
 - **Choice:** On the ESP32-Audio-Kit V2.2, KEY1 is Back, KEY3 is Next, and KEY5 is Activate. KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. KEY2, KEY4, and KEY6 are not actions. KEY4 is GPIO23 and KEY6 is GPIO5.
 - **Source:** The working map matched the Core Basic face. The 2026-11-27 pass read each of KEY1 through KEY6 as active low. The codec answered on GPIO33 and GPIO32, and the bit clock on this kit is GPIO27, so KEY5 on GPIO18 stays a key ([hardware](hardware.md)). Closed 2026-11-27. Revised 2026-11-28 with the Core face: the left key is Back, the middle key is Next, and the right key is Activate.
-- **Consequence:** [ui design](ui-design.md#actions). The kit profile symbols stay unset until [D-0017](#d-0017-a1s-kit) assigns that profile. KEY6 is DC and KEY4 is DIN on the screen cable, so a press on either grounds that wire. On the product DIP, position 1 is off, so KEY2 is absent and GPIO13 is the screen CS ([D-0033](#d-0033-audio-kit-dip)).
+- **Consequence:** [ui design](ui-design.md#actions). KEY6 is DC and KEY4 is DIN on the screen cable, so a press on either grounds that wire. On the product DIP, position 1 is off, so KEY2 is absent and GPIO13 is the screen CS ([D-0033](#d-0033-audio-kit-dip)). The profile assigns KEY1, KEY3, and KEY5 ([D-0017](#d-0017-a1s-kit)).
 
 ### D-0021 Palette
 
@@ -180,12 +187,12 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** The ESP32-Audio-Kit V2.2 screen is the Waveshare 2.4inch LCD Module. The controller is the ILI9341. The link is 4-wire SPI, the glass is 240×320, and the module is powered from 3.3 V.
 - **Source:** Chosen 2026-11-25. The module schematic and the ILI9341 datasheet are under `docs/3rd-party/waveshare/`. The wiki's Raspberry Pi and Arduino tables are not this board's pins. Revised 2026-11-30 to put CS on MTMS, then revised 2026-12-01: CS is the JTAG header pin MTCK ([D-0033](#d-0033-audio-kit-dip)). CS is not held at ground ([P-0084](pitfalls.md#p-0084-cs-tied-low)).
-- **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. The cable for this kit is in [hardware](hardware.md). CS is GPIO13, the JTAG header pin MTCK ([D-0033](#d-0033-audio-kit-dip)). RST is the header pin named reset, which is the EN net. The profile symbols stay with [D-0017](#d-0017-a1s-kit). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
+- **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. The cable for this kit is in [hardware](hardware.md). CS is GPIO13, the JTAG header pin MTCK ([D-0033](#d-0033-audio-kit-dip)). RST is the header pin named reset, which is the EN net. The profile assigns that cable ([D-0017](#d-0017-a1s-kit)). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
 
 ### D-0027 GitHub checks
 
 - **Status:** Decided
-- **Choice:** The check is GitHub Actions on hosted Ubuntu. The runner installs Nix, enters `nix develop`, and runs `test/run`. That command runs the host suite, then `idf.py build` for target `esp32`. A green check is not a listening test. Vulnerability reports use GitHub private reporting. Contributions are under Apache 2.0. The remote stays open ([D-0023](#d-0023-remote)).
+- **Choice:** The check is GitHub Actions on hosted Ubuntu. The runner installs Nix, enters `nix develop`, and runs `test/run`. That command runs the host suite, then builds `build/core-basic` and `build/audio-kit` for target `esp32`. A green check is not a listening test. Vulnerability reports use GitHub private reporting. Contributions are under Apache 2.0. The remote stays open ([D-0023](#d-0023-remote)).
 - **Source:** Project request, 2026-11-25, before the first push.
 - **Consequence:** [operations](operations.md), `CONTRIBUTING.md`, `SECURITY.md`, `test/run`, `.github/workflows/test.yml`. [P-0058](pitfalls.md#p-0058-runner-namespace), [P-0059](pitfalls.md#p-0059-host-suite).
 
@@ -201,7 +208,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** The Figure 7 measurement is `probe/` in this image. `CONFIG_PORTULA_A1S_PIN_PROBE` stays off in `sdkconfig.defaults`. The bench build appends `probe/sdkconfig.defaults` and writes its `sdkconfig` under `build/a1s-pin-probe/`. That file sets an 8 MB image header for this kit. `test/run` does not build that pass. The pass scans both I2C labels, programs the ES8388, lets the codec drive the bit clock while the ESP32 drives only MCLK on GPIO0, clears ADC power-down before counting GPIO25, powers the DACs with their outputs left off only if GPIO25 is still, then drives BCLK on GPIO27 and LRCK on GPIO25. Register 43 is written while register 2 is still held. After those clocks the level writes are tried again, and register 2 is released only when register 3 and register 14 read back. It counts edges on GPIO35 for LINPUT1/RINPUT1 and again for LINPUT2/RINPUT2 on that same clock. It does not clock GPIO5. It then reads the six keys and the headphone-jack switch. It does not drive DSDIN, ShutDown, the LEDs, or the Waveshare wires. GPIO0 is released after each clock trial.
 - **Source:** Project request, 2026-11-27. The module specification photographs one schematic twice, and the kit page does not say which label is on the board. The procedure has to be in the tree other people clone. On 2026-11-28 the ASDOUT count gained the same register 43 write and register 2 release the Core image uses. The 2026-11-27 count left the serial port in reset ([hardware](hardware.md)).
-- **Consequence:** [operations](operations.md), [hardware](hardware.md), [software](software.md). The 2026-11-27 `result:` line and the 2026-11-28 `asdout result:` line are recorded in [hardware](hardware.md). The Audio Kit GPIO symbols stay unset. Naming GPIO35 does not close [D-0017](#d-0017-a1s-kit). There is no second application ([P-0044](pitfalls.md#p-0044-one-image), [P-0062](pitfalls.md#p-0062-a1s-pin-probe)).
+- **Consequence:** [operations](operations.md), [hardware](hardware.md), [software](software.md). The 2026-11-27 `result:` line and the 2026-11-28 `asdout result:` line are recorded in [hardware](hardware.md). [D-0017](#d-0017-a1s-kit) assigns the second label from that record. The probe build does not replace a product directory. There is no second application ([P-0044](pitfalls.md#p-0044-one-image), [P-0062](pitfalls.md#p-0062-a1s-pin-probe)).
 
 ### D-0031 AAC heap probe
 
@@ -215,15 +222,9 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** On the ESP32-Audio-Kit V2.2 the DIP reads 00110 from position 1 through position 5. 0 is off and 1 is on. Position 1 off leaves KEY2 off GPIO13. Position 2 off leaves TF DATA3 off GPIO13. Position 3 on connects GPIO15 to TF CMD. Position 4 on connects GPIO13 to JTAG MTCK. Position 5 off leaves GPIO15 off JTAG MTDO. The Waveshare CS wire is that MTCK pin, GPIO13. A TF card on this board uses SDMMC slot 1 at 1-bit width: CLK GPIO14, CMD GPIO15, DATA0 GPIO2. DATA3 stays off the ESP32. The card is out of the socket at reset.
 - **Source:** Project decision, 2026-12-01. The 2026-11-30 cable put CS on MTMS, GPIO14, which is the card clock ([P-0090](pitfalls.md#p-0090-screen-cs-on-mtms)). DATA3 is not a 1-bit data line. The card holds DATA3 high from its own pull-up, so it stays in SD mode. IDF v6.1 drives DATA3 only for a 4-bit slot. GPIO12 is DATA2, the DIP does not lift it, and GPIO12 high at reset selects 1.8 V flash ([P-0091](pitfalls.md#p-0091-audio-kit-dip)).
-- **Consequence:** [hardware](hardware.md). [D-0026](#d-0026-audio-kit-screen). [D-0017](#d-0017-a1s-kit) stays open. This choice does not assign the Audio Kit profile and does not add card playback or card recording to the image. KEY2 is absent ([D-0020](#d-0020-button-map)).
+- **Consequence:** [hardware](hardware.md). [D-0026](#d-0026-audio-kit-screen). The profile assignment is [D-0017](#d-0017-a1s-kit). This choice does not add card playback or card recording to the image. KEY2 is absent ([D-0020](#d-0020-button-map)).
 
 ## Undecided
-
-### D-0017 A1S kit
-
-- **Status:** Undecided
-- **Question:** The 2026-11-27 bench pass answered the second Figure 7 label: SDA GPIO33, SCL GPIO32, address `0x10`, bit clock GPIO27, word clock GPIO25. This kit's ESP32 is chip revision v3.1, and its flash reading is 8192k. The probe header is 8 MB. The 2026-11-28 count, after register 2 read `0x55` and register 43 read `0x80`, printed `asdout result: GPIO35 is toggling.` ASDOUT is GPIO35. The Waveshare cable is GPIO21 BL, GPIO22 SCK, GPIO23 DIN, GPIO5 DC, GPIO13 CS, and RST tied to the header pin named reset, which is the EN net. GPIO13 is the JTAG header pin MTCK. The DIP is 00110 from position 1. The TF card is 1-bit, and it is out of the socket at reset ([D-0033](#d-0033-audio-kit-dip)). R6 on the module is removed. The module no longer holds the BL base at VCC, and the kit pulldown holds that net low. ILI9341 note 1 settles CS tied to VSS for the parallel interface. This module is 4-wire SPI ([hardware](hardware.md), [D-0026](#d-0026-audio-kit-screen), [P-0084](pitfalls.md#p-0084-cs-tied-low), [P-0091](pitfalls.md#p-0091-audio-kit-dip)).
-- **Blocks:** The Audio Kit profile until the end of phase 2. What remains is assigning the profile, including CS on GPIO13, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards), [D-0029](#d-0029-a1s-pin-probe)). The button map is [D-0020](#d-0020-button-map). The codec bus is GPIO33 and GPIO32 ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
 
 ### D-0018 Atom codec
 

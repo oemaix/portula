@@ -42,6 +42,8 @@ static esp_lcd_panel_io_handle_t s_io;
 static SemaphoreHandle_t s_color_done;
 static bool s_up;
 static int s_bl = -1;
+/* Audio Kit GPIO21 is a level. The Core backlight is a PWM (P-0093). */
+static bool s_bl_level;
 
 static bool IRAM_ATTR color_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata, void *ctx)
 {
@@ -72,7 +74,7 @@ static void cmd(uint8_t command, const uint8_t *data, size_t len)
     esp_lcd_panel_io_tx_param(s_io, command, data, len);
 }
 
-static void panel_hw_init(void)
+static void panel_hw_init(bool software_reset)
 {
     static const uint8_t gamma_p[] = {
         0x0F, 0x31, 0x2B, 0x0C, 0x0E, 0x08, 0x4E, 0xF1, 0x37, 0x07, 0x10, 0x03, 0x0E, 0x09, 0x00,
@@ -80,8 +82,18 @@ static void panel_hw_init(void)
     static const uint8_t gamma_n[] = {
         0x00, 0x0E, 0x14, 0x03, 0x11, 0x07, 0x31, 0xC1, 0x48, 0x08, 0x0F, 0x0C, 0x31, 0x36, 0x0F,
     };
+#if defined(CONFIG_PORTULA_BOARD_A1S)
+    /* ILI9341 memory is 240x320. MV makes the window 320x240. MY and MX stay clear (P-0092). */
+    const uint8_t madctl = 0x28;
+#else
     /* 2018.03 TN, buttons along the bottom. 0x68 swaps axes and puts the top row on the right (P-0054). */
     const uint8_t madctl = 0x08;
+#endif
+
+    if (software_reset) {
+        cmd(0x01, NULL, 0);
+        vTaskDelay(pdMS_TO_TICKS(120));
+    }
 
     cmd(0xCF, (const uint8_t[]){0x00, 0xC1, 0x30}, 3);
     cmd(0xED, (const uint8_t[]){0x64, 0x03, 0x12, 0x81}, 4);
@@ -104,17 +116,35 @@ static void panel_hw_init(void)
     cmd(0x11, NULL, 0);
     vTaskDelay(pdMS_TO_TICKS(120));
     cmd(0x29, NULL, 0);
-    /* TN panel. The 2019.7 IPS correction is inversion on, and it does not belong here (P-0054). */
+    /* Inversion off. The 2019.7 IPS correction is inversion on, and it does not belong on the Core TN (P-0054). */
     cmd(0x20, NULL, 0);
 }
 
 static void backlight_open(void)
 {
     s_bl = CONFIG_PORTULA_GPIO_LCD_BL;
+    s_bl_level = false;
     if (!pin_ok(s_bl)) {
         s_bl = -1;
         return;
     }
+#if defined(CONFIG_PORTULA_BOARD_A1S)
+    /* GPIO21 is BL and both NS4150C CTRL pins. A PWM would chop shutdown (P-0093). */
+    gpio_config_t level = {
+        .pin_bit_mask = 1ULL << s_bl,
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    if (gpio_config(&level) != ESP_OK) {
+        s_bl = -1;
+        return;
+    }
+    s_bl_level = true;
+    gpio_set_level((gpio_num_t)s_bl, 1);
+    return;
+#else
     ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .duty_resolution = LEDC_TIMER_8_BIT,
@@ -133,6 +163,7 @@ static void backlight_open(void)
     if (ledc_timer_config(&timer) != ESP_OK || ledc_channel_config(&channel) != ESP_OK) {
         s_bl = -1;
     }
+#endif
 }
 
 bool portula_panel_open(void)
@@ -193,16 +224,25 @@ bool portula_panel_open(void)
         ESP_LOGE(TAG, "panel spi failed");
         return false;
     }
-    panel_hw_init();
+    panel_hw_init(!pin_ok(rst));
     backlight_open();
     s_up = true;
+#if defined(CONFIG_PORTULA_BOARD_A1S)
+    ESP_LOGI(TAG, "ili9341 320x240 madctl 0x28");
+#else
     ESP_LOGI(TAG, "tn panel 320x240");
+#endif
     return true;
 }
 
 void portula_panel_backlight(bool full)
 {
     if (s_bl < 0) {
+        return;
+    }
+    if (s_bl_level) {
+        /* Low is backlight off and both amplifiers shut down (P-0093). */
+        gpio_set_level((gpio_num_t)s_bl, full ? 1 : 0);
         return;
     }
     /* Dim is a low duty, not a measured current (D-0022). */

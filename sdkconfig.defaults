@@ -11,6 +11,10 @@
 # on for the bench build directory only (D-0029).
 # The AAC heap probe stays off. probe/sdkconfig.aac-heap turns it
 # on for the bench build directory only (D-0031).
+# Board choice and flash size stay in boards/*/sdkconfig.defaults.
+# A bare idf.py build keeps the Kconfig default, Core Basic, and the
+# IDF flash-size default. test/run builds build/core-basic and
+# build/audio-kit instead (D-0017).
 
 CONFIG_IDF_TARGET="esp32"
 # CONFIG_PORTULA_A1S_PIN_PROBE is not set
