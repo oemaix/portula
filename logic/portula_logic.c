@@ -93,6 +93,11 @@ bool portula_cod_is_audio(uint32_t cod)
     return ((cod >> 8) & 0x1f) == 0x04;
 }
 
+bool portula_cod_is_phone(uint32_t cod)
+{
+    return ((cod >> 8) & 0x1f) == 0x02;
+}
+
 bool portula_inquiry_keep(bool has_cod, uint32_t cod, bool known)
 {
     bool audio = has_cod && portula_cod_is_audio(cod);
@@ -103,6 +108,17 @@ bool portula_inquiry_keep(bool has_cod, uint32_t cod, bool known)
         return false;
     }
     return true;
+}
+
+bool portula_inquiry_keep_role(bool has_cod, uint32_t cod, bool known, bool phone)
+{
+    if (!phone) {
+        return portula_inquiry_keep(has_cod, cod, known);
+    }
+    if (!has_cod) {
+        return known;
+    }
+    return portula_cod_is_audio(cod) || portula_cod_is_phone(cod);
 }
 
 bool portula_cfm_for_selected(const uint8_t addr[6], const uint8_t expect[6])
@@ -456,11 +472,14 @@ int portula_nav_rows(portula_screen_t screen, int peer_count)
     if (peer_count < 0) {
         peer_count = 0;
     }
-    if (screen == PORTULA_SCREEN_MENU || screen == PORTULA_SCREEN_SETTINGS) {
+    if (screen == PORTULA_SCREEN_MENU) {
+        return 3;
+    }
+    if (screen == PORTULA_SCREEN_SETTINGS) {
         return 2;
     }
     if (screen == PORTULA_SCREEN_DEVICES) {
-        /* Search, one row per sink, then Forget and Clear all. */
+        /* Search, one row per peer, then Forget and Clear all. */
         return peer_count > 0 ? 1 + peer_count + 2 : 1;
     }
     if (screen == PORTULA_SCREEN_HOME) {
@@ -504,7 +523,7 @@ void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing
             nav->cmd = PORTULA_NAV_LEVEL;
             nav->level_delta = 1;
         } else if (action == PORTULA_ACTION_ACTIVATE) {
-            nav->cmd = PORTULA_NAV_MUTE;
+            nav->cmd = nav->playback ? PORTULA_NAV_PLAY : PORTULA_NAV_MUTE;
         } else if (action == PORTULA_ACTION_BACK) {
             nav->captured = false;
         }
@@ -547,6 +566,10 @@ void portula_nav_apply(portula_nav_t *nav, portula_action_t action, bool pairing
     if (nav->screen == PORTULA_SCREEN_MENU) {
         if (nav->focus == 0) {
             nav->cmd = PORTULA_NAV_LINE_BT;
+            nav->screen = PORTULA_SCREEN_HOME;
+            nav->focus = 0;
+        } else if (nav->focus == 1) {
+            nav->cmd = PORTULA_NAV_BT_JACK;
             nav->screen = PORTULA_SCREEN_HOME;
             nav->focus = 0;
         } else {
@@ -927,6 +950,14 @@ uint8_t portula_es8388_dig_run(void)
     return 0x55;
 }
 
+uint8_t portula_es8388_dac_run(void)
+{
+    /* Bit 7 through 0: adc_DigPDN, dac_DigPDN, adc_stm_rst, dac_stm_rst,
+     * ADCDLL_PDN, DACDLL_PDN, adcVref_PDN, dacVref_PDN. A 1 holds that block
+     * down. 0x55 leaves the four DAC bits set (P-0095). */
+    return 0x00;
+}
+
 uint8_t portula_es8388_same_lrck(void)
 {
     /* One LRCK pin. The default leaves the ADC word clock separate (P-0077). */
@@ -983,6 +1014,56 @@ bool portula_a1s_capture_exact_zero(int samples, int changed, int lo, int hi)
 bool portula_rate_ok(uint32_t hz)
 {
     return hz == 44100 || hz == 48000;
+}
+
+uint8_t portula_dac_vol(uint8_t step)
+{
+    step = portula_gain_clamp(step);
+    return (uint8_t)((portula_gain_max() - step) * 12);
+}
+
+uint8_t portula_dac_silence(void)
+{
+    return 0xC0;
+}
+
+uint8_t portula_es8388_hp_power(bool lout1)
+{
+    /* Bit 7 and bit 6 clear: both DACs up. LOUT1 is bit 5, ROUT1 bit 4,
+     * LOUT2 bit 3, ROUT2 bit 2. The other pair stays disabled. */
+    return lout1 ? 0x30 : 0x0C;
+}
+
+int portula_es8388_play_writes(bool lout1, uint8_t step, portula_codec_write_t *out, int cap)
+{
+    if (out == NULL || cap < 15) {
+        return -1;
+    }
+    uint8_t vol = portula_dac_vol(step);
+    uint8_t left = lout1 ? 0x2E : 0x30;
+    uint8_t right = lout1 ? 0x2F : 0x31;
+    const portula_codec_write_t seq[15] = {
+        {0x00, 0x80, 5},
+        {0x00, 0x17, 50},
+        {0x00, 0x16, 0},
+        {0x01, 0x00, 0},
+        {0x02, 0xF3, 0},
+        {0x08, 0x00, 0},
+        {0x04, portula_es8388_hp_power(lout1), 0},
+        /* Register 23: I2S, 16-bit. Register 24: MCLK/LRCK 256. */
+        {0x17, 0x18, 0},
+        {0x18, 0x02, 0},
+        {0x1A, vol, 0},
+        {0x1B, vol, 0},
+        /* LD2LO and RD2RO. The default leaves the DAC out of the mixer. */
+        {0x27, 0xB8, 0},
+        {0x2A, 0xB8, 0},
+        /* Analog volume 0 dB on the headphone pair only. */
+        {left, 0x1E, 0},
+        {right, 0x1E, 0},
+    };
+    memcpy(out, seq, sizeof(seq));
+    return 15;
 }
 
 int portula_es8388_writes(uint8_t gain, bool muted, portula_codec_write_t *out, int cap)

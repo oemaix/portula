@@ -30,6 +30,7 @@ static const char *TAG = "portula-codec";
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_codec;
 static i2s_chan_handle_t s_rx;
+static i2s_chan_handle_t s_tx;
 static bool s_ready;
 static bool s_muted;
 static uint8_t s_gain;
@@ -99,22 +100,38 @@ static void hold_dout_idle(void)
     gpio_config(&io);
 }
 
-static bool pins_ready(void)
+static bool pins_ready(bool playback)
 {
+    int data = playback ? CONFIG_PORTULA_GPIO_I2S_DOUT : CONFIG_PORTULA_GPIO_I2S_DIN;
     return pin_ok(CONFIG_PORTULA_GPIO_I2C_SDA) && pin_ok(CONFIG_PORTULA_GPIO_I2C_SCL) &&
            pin_ok(CONFIG_PORTULA_GPIO_I2S_MCLK) && pin_ok(CONFIG_PORTULA_GPIO_I2S_BCLK) &&
-           pin_ok(CONFIG_PORTULA_GPIO_I2S_WS) && pin_ok(CONFIG_PORTULA_GPIO_I2S_DIN) &&
-           CONFIG_PORTULA_I2C_CODEC_ADDR != 0;
+           pin_ok(CONFIG_PORTULA_GPIO_I2S_WS) && pin_ok(data) && CONFIG_PORTULA_I2C_CODEC_ADDR != 0;
 }
 
-static bool i2s_open(uint32_t sample_hz)
+static i2s_chan_handle_t i2s_chan(void)
+{
+    return s_tx != NULL ? s_tx : s_rx;
+}
+
+static void i2s_drop(i2s_chan_handle_t *chan)
+{
+    if (chan == NULL || *chan == NULL) {
+        return;
+    }
+    i2s_channel_disable(*chan);
+    i2s_del_channel(*chan);
+    *chan = NULL;
+}
+
+static bool i2s_open(uint32_t sample_hz, bool playback)
 {
     i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     /* One AAC frame is 1024 samples. The queue has to hold that frame and the encode (P-0087). */
     chan.dma_desc_num = PORTULA_I2S_DMA_DESC;
     chan.dma_frame_num = PORTULA_I2S_DMA_FRAMES;
-    if (i2s_new_channel(&chan, NULL, &s_rx) != ESP_OK) {
-        s_rx = NULL;
+    i2s_chan_handle_t *slot = playback ? &s_tx : &s_rx;
+    if (i2s_new_channel(&chan, playback ? &s_tx : NULL, playback ? NULL : &s_rx) != ESP_OK) {
+        *slot = NULL;
         return false;
     }
 
@@ -125,8 +142,8 @@ static bool i2s_open(uint32_t sample_hz)
             .mclk = (gpio_num_t)CONFIG_PORTULA_GPIO_I2S_MCLK,
             .bclk = (gpio_num_t)CONFIG_PORTULA_GPIO_I2S_BCLK,
             .ws = (gpio_num_t)CONFIG_PORTULA_GPIO_I2S_WS,
-            .dout = I2S_GPIO_UNUSED,
-            .din = (gpio_num_t)CONFIG_PORTULA_GPIO_I2S_DIN,
+            .dout = playback ? (gpio_num_t)CONFIG_PORTULA_GPIO_I2S_DOUT : I2S_GPIO_UNUSED,
+            .din = playback ? I2S_GPIO_UNUSED : (gpio_num_t)CONFIG_PORTULA_GPIO_I2S_DIN,
             .invert_flags = {
                 .mclk_inv = false,
                 .bclk_inv = false,
@@ -136,12 +153,20 @@ static bool i2s_open(uint32_t sample_hz)
     };
     std.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
 
-    if (i2s_channel_init_std_mode(s_rx, &std) != ESP_OK || i2s_channel_enable(s_rx) != ESP_OK) {
-        i2s_del_channel(s_rx);
-        s_rx = NULL;
+    if (i2s_channel_init_std_mode(*slot, &std) != ESP_OK || i2s_channel_enable(*slot) != ESP_OK) {
+        i2s_drop(slot);
         return false;
     }
     s_hz = sample_hz;
+    if (playback) {
+#if defined(CONFIG_PORTULA_BOARD_CORE_BASIC)
+        ESP_LOGW(TAG, "DOUT GPIO%d clocks the M5GO Bottom lamps (P-0051).", CONFIG_PORTULA_GPIO_I2S_DOUT);
+#else
+        ESP_LOGI(TAG, "i2s tx mclk %d bclk %d ws %d dout %d", CONFIG_PORTULA_GPIO_I2S_MCLK,
+                 CONFIG_PORTULA_GPIO_I2S_BCLK, CONFIG_PORTULA_GPIO_I2S_WS, CONFIG_PORTULA_GPIO_I2S_DOUT);
+#endif
+        return true;
+    }
 #if defined(CONFIG_PORTULA_BOARD_CORE_BASIC)
     ESP_LOGW(TAG,
              "M5GO Bottom still loads SCLK GPIO%d (infrared LED) and DIN GPIO%d (MAX4466). "
@@ -210,15 +235,8 @@ static bool es8388_program(uint8_t gain, bool muted)
     return true;
 }
 
-bool portula_codec_open(uint8_t gain_step, bool muted)
+static bool bus_open(void)
 {
-    portula_codec_close();
-    if (!pins_ready()) {
-        ESP_LOGI(TAG, "codec pins unset");
-        return false;
-    }
-    hold_dout_idle();
-
     i2c_master_bus_config_t bus_cfg = {
         .i2c_port = I2C_NUM_0,
         .sda_io_num = CONFIG_PORTULA_GPIO_I2C_SDA,
@@ -250,6 +268,47 @@ bool portula_codec_open(uint8_t gain_step, bool muted)
         portula_codec_close();
         return false;
     }
+    return true;
+}
+
+static bool write_seq(const portula_codec_write_t *seq, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (reg_write(seq[i].reg, seq[i].val) != ESP_OK) {
+            return false;
+        }
+        if (seq[i].delay_ms != 0) {
+            vTaskDelay(pdMS_TO_TICKS(seq[i].delay_ms));
+        }
+    }
+    return true;
+}
+
+static bool release_digital(uint8_t run)
+{
+    uint8_t r02 = 0;
+    if (reg_write(0x02, run) != ESP_OK) {
+        ESP_LOGW(TAG, "digital release missed");
+        return false;
+    }
+    if (reg_read(0x02, &r02)) {
+        ESP_LOGI(TAG, "es8388 run 02=%02x", r02);
+    }
+    return true;
+}
+
+bool portula_codec_open(uint8_t gain_step, bool muted)
+{
+    portula_codec_close();
+    if (!pins_ready(false)) {
+        ESP_LOGI(TAG, "codec pins unset");
+        return false;
+    }
+    hold_dout_idle();
+
+    if (!bus_open()) {
+        return false;
+    }
     if (!es8388_program(gain_step, muted)) {
         ESP_LOGE(TAG, "ES8388 program failed");
         portula_codec_close();
@@ -260,7 +319,7 @@ bool portula_codec_open(uint8_t gain_step, bool muted)
     if (reg_write(0x2B, portula_es8388_same_lrck()) != ESP_OK) {
         ESP_LOGW(TAG, "same lrck not set");
     }
-    if (!i2s_open(44100)) {
+    if (!i2s_open(44100, false)) {
         ESP_LOGE(TAG, "i2s open failed");
         portula_codec_close();
         return false;
@@ -310,12 +369,8 @@ bool portula_codec_open(uint8_t gain_step, bool muted)
     /* Bit 7 stays clear. Release only after register 3 and 14 read back (P-0082). */
     if (!levels_ok) {
         ESP_LOGW(TAG, "adc digital stays held");
-    } else if (reg_write(0x02, portula_es8388_dig_run()) != ESP_OK) {
-        ESP_LOGW(TAG, "adc digital release missed");
-    } else if (reg_read(0x02, &r02)) {
-        ESP_LOGI(TAG, "es8388 run 02=%02x", r02);
     } else {
-        ESP_LOGW(TAG, "es8388 run read failed");
+        release_digital(portula_es8388_dig_run());
     }
     s_ready = true;
     ESP_LOGI(TAG, "ES8388 slave, LIN1/RIN1, %lu Hz, gain step %u, adc 0 dB", (unsigned long)s_hz,
@@ -323,14 +378,60 @@ bool portula_codec_open(uint8_t gain_step, bool muted)
     return true;
 }
 
+bool portula_codec_play(uint8_t level_step, bool muted)
+{
+#if defined(CONFIG_PORTULA_BOARD_A1S)
+    const bool lout1 = true;
+#else
+    const bool lout1 = false;
+#endif
+    portula_codec_write_t seq[15];
+    int n;
+    portula_codec_close();
+    if (!pins_ready(true)) {
+        ESP_LOGI(TAG, "codec pins unset");
+        return false;
+    }
+    if (!bus_open()) {
+        return false;
+    }
+    level_step = portula_gain_clamp(level_step);
+    s_gain = level_step;
+    s_muted = muted;
+    n = portula_es8388_play_writes(lout1, level_step, seq, 15);
+    if (n < 0 || !write_seq(seq, n)) {
+        ESP_LOGE(TAG, "ES8388 playback program failed");
+        portula_codec_close();
+        return false;
+    }
+    if (muted) {
+        reg_write(0x1A, portula_dac_silence());
+        reg_write(0x1B, portula_dac_silence());
+    }
+    if (reg_write(0x2B, portula_es8388_same_lrck()) != ESP_OK) {
+        ESP_LOGW(TAG, "same lrck not set");
+    }
+    if (!i2s_open(44100, true)) {
+        ESP_LOGE(TAG, "i2s open failed");
+        portula_codec_close();
+        return false;
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+    if (!release_digital(portula_es8388_dac_run())) {
+        portula_codec_close();
+        return false;
+    }
+    s_ready = true;
+    ESP_LOGI(TAG, "ES8388 slave, %s, %lu Hz, level step %u", lout1 ? "LOUT1/ROUT1" : "LOUT2/ROUT2",
+             (unsigned long)s_hz, s_gain);
+    return true;
+}
+
 void portula_codec_close(void)
 {
     s_ready = false;
-    if (s_rx != NULL) {
-        i2s_channel_disable(s_rx);
-        i2s_del_channel(s_rx);
-        s_rx = NULL;
-    }
+    i2s_drop(&s_rx);
+    i2s_drop(&s_tx);
     if (s_codec != NULL && s_bus != NULL) {
         i2c_master_bus_rm_device(s_codec);
         s_codec = NULL;
@@ -339,6 +440,7 @@ void portula_codec_close(void)
         i2c_del_master_bus(s_bus);
         s_bus = NULL;
     }
+    hold_dout_idle();
 }
 
 bool portula_codec_ready(void)
@@ -357,6 +459,12 @@ void portula_codec_set_gain(uint8_t step)
     if (s_codec == NULL) {
         return;
     }
+    if (s_tx != NULL) {
+        uint8_t vol = s_muted ? portula_dac_silence() : portula_dac_vol(s_gain);
+        reg_write(0x1A, vol);
+        reg_write(0x1B, vol);
+        return;
+    }
     reg_write(0x09, portula_pga_reg(s_gain));
 }
 
@@ -364,6 +472,12 @@ void portula_codec_set_mute(bool muted)
 {
     s_muted = muted;
     if (s_codec == NULL) {
+        return;
+    }
+    if (s_tx != NULL) {
+        uint8_t vol = muted ? portula_dac_silence() : portula_dac_vol(s_gain);
+        reg_write(0x1A, vol);
+        reg_write(0x1B, vol);
         return;
     }
     reg_write(0x0F, portula_adc_ctrl(muted));
@@ -376,23 +490,25 @@ bool portula_codec_muted(void)
 
 void portula_codec_set_rate(uint32_t sample_hz)
 {
+    i2s_chan_handle_t chan;
     if (!portula_rate_ok(sample_hz)) {
         return;
     }
-    if (!s_ready || s_rx == NULL || s_hz == sample_hz) {
+    chan = i2s_chan();
+    if (!s_ready || chan == NULL || s_hz == sample_hz) {
         s_hz = sample_hz;
         return;
     }
-    i2s_channel_disable(s_rx);
+    i2s_channel_disable(chan);
     i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(sample_hz);
     clk.mclk_multiple = I2S_MCLK_MULTIPLE_256;
-    if (i2s_channel_reconfig_std_clock(s_rx, &clk) != ESP_OK) {
+    if (i2s_channel_reconfig_std_clock(chan, &clk) != ESP_OK) {
         ESP_LOGE(TAG, "i2s rate %lu failed", (unsigned long)sample_hz);
     } else {
         s_hz = sample_hz;
         ESP_LOGI(TAG, "i2s rate %lu", (unsigned long)s_hz);
     }
-    i2s_channel_enable(s_rx);
+    i2s_channel_enable(chan);
 }
 
 esp_err_t portula_codec_read(void *pcm, size_t bytes, size_t *got)
@@ -404,6 +520,27 @@ esp_err_t portula_codec_read(void *pcm, size_t bytes, size_t *got)
         return ESP_ERR_INVALID_STATE;
     }
     return i2s_channel_read(s_rx, pcm, bytes, got, pdMS_TO_TICKS(100));
+}
+
+esp_err_t portula_codec_write(const void *pcm, size_t bytes)
+{
+    const uint8_t *p = pcm;
+    if (!s_ready || s_tx == NULL || pcm == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    while (bytes > 0) {
+        size_t wrote = 0;
+        esp_err_t err = i2s_channel_write(s_tx, p, bytes, &wrote, pdMS_TO_TICKS(100));
+        if (err != ESP_OK) {
+            return err;
+        }
+        if (wrote == 0) {
+            return ESP_ERR_TIMEOUT;
+        }
+        p += wrote;
+        bytes -= wrote;
+    }
+    return ESP_OK;
 }
 
 void portula_codec_drain(void)

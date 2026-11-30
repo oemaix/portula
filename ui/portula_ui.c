@@ -39,6 +39,13 @@ static const char *TAG = "portula-ui";
 #define COL_TEXT PORTULA_COL_TEXT
 #define COL_SECOND PORTULA_COL_SECOND
 #define COL_ACCENT PORTULA_COL_ACCENT
+
+static uint16_t s_accent = PORTULA_COL_ACCENT;
+
+static void use_accent(const portula_snapshot_t *snap)
+{
+    s_accent = (snap != NULL && snap->mode == PORTULA_MODE_BT_JACK) ? PORTULA_COL_JACK : PORTULA_COL_ACCENT;
+}
 #define COL_WARN PORTULA_COL_WARN
 
 #define SCREEN_W 320
@@ -90,6 +97,7 @@ static void apply_action(portula_action_t action)
     nav.focus = s_focus;
     nav.captured = s_captured;
     nav.peer_index = s_forget_peer;
+    nav.playback = live.mode == PORTULA_MODE_BT_JACK;
     portula_nav_apply(&nav, action, live.pairing, n, focused_connected);
     s_forget_peer = nav.peer_index;
     s_screen = nav.screen;
@@ -110,8 +118,14 @@ static void apply_action(portula_action_t action)
     case PORTULA_NAV_MUTE:
         portula_bridge_mute_toggle();
         break;
+    case PORTULA_NAV_PLAY:
+        portula_bridge_play_toggle();
+        break;
     case PORTULA_NAV_LINE_BT:
         portula_bridge_select_mode(PORTULA_MODE_LINE_BT);
+        break;
+    case PORTULA_NAV_BT_JACK:
+        portula_bridge_select_mode(PORTULA_MODE_BT_JACK);
         break;
     case PORTULA_NAV_BACKLIGHT:
         portula_bridge_cycle_backlight();
@@ -228,9 +242,11 @@ static void paint_soft_keys(void)
 
 static void paint_status(const portula_snapshot_t *snap)
 {
+    bool jack = snap->mode == PORTULA_MODE_BT_JACK;
+    use_accent(snap);
     portula_panel_fill(0, 0, SCREEN_W, STATUS_H, COL_BG);
-    portula_panel_fill(4, 6, 72, 16, COL_ACCENT);
-    text_at(8, 10, 64, "Line BT", COL_BG, COL_ACCENT);
+    portula_panel_fill(4, 6, 72, 16, s_accent);
+    text_at(8, 10, 64, jack ? "BT Jack" : "Line BT", COL_BG, s_accent);
     int x = SCREEN_W - 8;
     if (snap->battery_known) {
         x -= 22;
@@ -248,7 +264,7 @@ static void paint_status(const portula_snapshot_t *snap)
     }
     if (snap->link != PORTULA_LINK_DOWN) {
         x -= 14;
-        uint16_t color = snap->link == PORTULA_LINK_UP ? COL_ACCENT : COL_SECOND;
+        uint16_t color = snap->link == PORTULA_LINK_UP ? s_accent : COL_SECOND;
         portula_panel_fill(x + 3, 10, 6, 6, color);
     }
     portula_panel_fill(0, STATUS_H - 1, SCREEN_W, 1, COL_DIVIDER);
@@ -267,10 +283,10 @@ static void paint_home_edge(int index, bool focused)
     int y = 0;
     int h = 0;
     home_stop(index, &y, &h);
-    outline(4, y, 312, h, focused ? COL_ACCENT : COL_DIVIDER);
+    outline(4, y, 312, h, focused ? s_accent : COL_DIVIDER);
     if (index == 2) {
         /* The second stroke sits on the inside edge, so a capture is two solid pixels. */
-        uint16_t inner = (focused && s_captured) ? COL_ACCENT : COL_SURFACE;
+        uint16_t inner = (focused && s_captured) ? s_accent : COL_SURFACE;
         outline(5, y + 1, 310, h - 2, inner);
     }
 }
@@ -280,6 +296,8 @@ static void paint_home(const portula_snapshot_t *snap)
     char line[PORTULA_LABEL_LEN];
     const int xs = 4;
     const int ws = 312;
+    bool jack = snap->mode == PORTULA_MODE_BT_JACK;
+    use_accent(snap);
 
     for (int i = 0; i < 3; i++) {
         int y = 0;
@@ -288,12 +306,12 @@ static void paint_home(const portula_snapshot_t *snap)
         portula_panel_fill(xs, y, ws, h, COL_SURFACE);
         paint_home_edge(i, s_focus == i);
     }
-    text_at(12, 40, 280, "Jack > Bluetooth", COL_ACCENT, COL_SURFACE);
+    text_at(12, 40, 280, jack ? "Bluetooth > Jack" : "Jack > Bluetooth", s_accent, COL_SURFACE);
     snprintf(line, sizeof(line), "%s  %s  %s", portula_codec_name(snap->codec), rate_name(snap->sample_hz),
              link_name(snap->link));
     text_at(12, 54, 280, line, COL_TEXT, COL_SURFACE);
 
-    text_at(12, 90, 280, snap->label[0] != '\0' ? snap->label : "No sink", COL_TEXT, COL_SURFACE);
+    text_at(12, 90, 280, snap->label[0] != '\0' ? snap->label : (jack ? "No phone" : "No sink"), COL_TEXT, COL_SURFACE);
 
     portula_panel_fill(4, 124, 312, 32, COL_BG);
 
@@ -304,11 +322,11 @@ static void paint_home(const portula_snapshot_t *snap)
     }
     portula_panel_fill(12, 168, inner, 10, COL_DIVIDER);
     if (fill > 0) {
-        portula_panel_fill(12, 168, fill, 10, snap->muted ? COL_WARN : COL_ACCENT);
+        portula_panel_fill(12, 168, fill, 10, (!jack && snap->muted) ? COL_WARN : s_accent);
     }
     if (!snap->level_known) {
         text_at(12, 182, 200, "No codec", COL_SECOND, COL_SURFACE);
-    } else if (snap->muted) {
+    } else if (!jack && snap->muted) {
         text_at(12, 182, 80, "Mute", COL_WARN, COL_SURFACE);
     }
 }
@@ -316,9 +334,9 @@ static void paint_home(const portula_snapshot_t *snap)
 static void paint_row(int y, int h, bool focused, bool marked, const char *text, const char *extra)
 {
     portula_panel_fill(4, y, 312, h, COL_SURFACE);
-    outline(4, y, 312, h, focused ? COL_ACCENT : COL_DIVIDER);
+    outline(4, y, 312, h, focused ? s_accent : COL_DIVIDER);
     if (marked) {
-        portula_panel_fill(6, y + 4, 4, h - 8, COL_ACCENT);
+        portula_panel_fill(6, y + 4, 4, h - 8, s_accent);
     }
     text_at(16, y + (h - 8) / 2, extra != NULL ? 180 : 280, text, COL_TEXT, COL_SURFACE);
     if (extra != NULL) {
@@ -335,7 +353,7 @@ static int signal_bars(int8_t rssi)
 static int list_rows_now(void)
 {
     if (s_screen == PORTULA_SCREEN_MENU || s_screen == PORTULA_SCREEN_SETTINGS) {
-        return 2;
+        return portula_nav_rows(s_screen, 0);
     }
     if (s_screen == PORTULA_SCREEN_DEVICES) {
         return portula_nav_rows(PORTULA_SCREEN_DEVICES, portula_bridge_copy_peers(NULL, 0));
@@ -354,6 +372,7 @@ static void paint_list_index(const portula_snapshot_t *snap, int index, int rows
     if (index < 0 || index >= rows || slot < 0 || slot >= 4) {
         return;
     }
+    use_accent(snap);
     int y = 48 + slot * 36;
     portula_peer_view_t peers[PORTULA_PEER_MAX];
     int peers_n = 0;
@@ -366,8 +385,15 @@ static void paint_list_index(const portula_snapshot_t *snap, int index, int rows
     char name[PORTULA_LABEL_LEN];
     name[0] = '\0';
     if (s_screen == PORTULA_SCREEN_MENU) {
-        text = index == 0 ? "Line to Bluetooth" : "Settings";
-        marked = index == 0 && snap->mode == PORTULA_MODE_LINE_BT;
+        if (index == 0) {
+            text = "Line to Bluetooth";
+            marked = snap->mode == PORTULA_MODE_LINE_BT;
+        } else if (index == 1) {
+            text = "Bluetooth to the jack";
+            marked = snap->mode == PORTULA_MODE_BT_JACK;
+        } else {
+            text = "Settings";
+        }
     } else if (s_screen == PORTULA_SCREEN_SETTINGS) {
         if (index == 0) {
             text = "Backlight";
@@ -508,12 +534,11 @@ static void paint_all(const portula_snapshot_t *snap)
     } else if (s_screen == PORTULA_SCREEN_DIAG) {
         paint_diag();
     } else if (s_screen == PORTULA_SCREEN_MENU) {
-        paint_list("Menu", 2, snap);
+        paint_list("Menu", portula_nav_rows(PORTULA_SCREEN_MENU, 0), snap);
     } else if (s_screen == PORTULA_SCREEN_SETTINGS) {
-        paint_list("Settings", 2, snap);
+        paint_list("Settings", portula_nav_rows(PORTULA_SCREEN_SETTINGS, 0), snap);
     } else {
-        int rows = 1 + portula_bridge_copy_peers(NULL, 0);
-        paint_list("Devices", rows, snap);
+        paint_list("Devices", list_rows_now(), snap);
     }
     paint_soft_keys();
     s_shown = *snap;
@@ -522,6 +547,7 @@ static void paint_all(const portula_snapshot_t *snap)
 
 static void paint_focus_move(const portula_snapshot_t *snap, int old_focus)
 {
+    use_accent(snap);
     if (s_screen == PORTULA_SCREEN_HOME) {
         if (old_focus >= 0 && old_focus < 3 && old_focus != s_focus) {
             paint_home_edge(old_focus, false);
@@ -553,6 +579,9 @@ static bool needs_full(const portula_snapshot_t *snap, portula_screen_t was, int
         return true;
     }
     if (snap->pairing != s_shown.pairing || snap->pairing_code != s_shown.pairing_code) {
+        return true;
+    }
+    if (snap->mode != s_shown.mode) {
         return true;
     }
     return false;

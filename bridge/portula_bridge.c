@@ -42,6 +42,7 @@ static const char *TAG = "portula-bridge";
 #define MSG_PAIR 9
 #define MSG_FORGET 10
 #define MSG_CLEAR 11
+#define MSG_PLAY 12
 
 typedef struct {
     uint8_t kind;
@@ -56,7 +57,11 @@ static QueueHandle_t s_found;
 static portula_snapshot_t s_snap;
 static uint8_t s_bl = PORTULA_BACKLIGHT_60S;
 static uint8_t s_last[6];
+static uint8_t s_jlast[6];
 static uint8_t s_wanted[6];
+static uint8_t s_line_level = 4;
+static uint8_t s_jack_level = 4;
+static bool s_jack;
 static portula_peer_store_t s_peers;
 static bool s_radio;
 static bool s_audio;
@@ -116,17 +121,34 @@ static void remember(const uint8_t *addr, const char *name, int8_t rssi, bool rs
     snap_unlock();
 }
 
+static const char *idle_label(void)
+{
+    return s_jack ? "No phone" : "No sink";
+}
+
+static uint8_t *role_last(void)
+{
+    return s_jack ? s_jlast : s_last;
+}
+
 static void nvs_store(void)
 {
     nvs_handle_t nvs;
+    if (s_jack) {
+        s_jack_level = s_snap.level_step;
+    } else {
+        s_line_level = s_snap.level_step;
+    }
     if (nvs_open("portula", NVS_READWRITE, &nvs) != ESP_OK) {
         return;
     }
     nvs_set_u8(nvs, "mode", (uint8_t)s_snap.mode);
-    nvs_set_u8(nvs, "level", s_snap.level_step);
+    nvs_set_u8(nvs, "level", s_line_level);
+    nvs_set_u8(nvs, "jlevel", s_jack_level);
     nvs_set_u8(nvs, "mute", s_snap.muted ? 1 : 0);
     nvs_set_u8(nvs, "bl", s_bl);
     nvs_set_blob(nvs, "last", s_last, sizeof(s_last));
+    nvs_set_blob(nvs, "jlast", s_jlast, sizeof(s_jlast));
     nvs_set_blob(nvs, "peers", &s_peers, sizeof(s_peers));
     nvs_commit(nvs);
     nvs_close(nvs);
@@ -134,6 +156,7 @@ static void nvs_store(void)
 
 static void nvs_load(void)
 {
+    s_snap.mode = PORTULA_MODE_LINE_BT;
     s_snap.level_step = 4;
     s_snap.level_max = portula_codec_gain_max();
     s_bl = PORTULA_BACKLIGHT_60S;
@@ -149,9 +172,17 @@ static void nvs_load(void)
         return;
     }
     uint8_t value = 0;
-    if (nvs_get_u8(nvs, "level", &value) == ESP_OK && value <= portula_codec_gain_max()) {
-        s_snap.level_step = value;
+    if (nvs_get_u8(nvs, "mode", &value) == ESP_OK && value == PORTULA_MODE_BT_JACK) {
+        s_snap.mode = PORTULA_MODE_BT_JACK;
+        copy_label(s_snap.label, "No phone");
     }
+    if (nvs_get_u8(nvs, "level", &value) == ESP_OK && value <= portula_codec_gain_max()) {
+        s_line_level = value;
+    }
+    if (nvs_get_u8(nvs, "jlevel", &value) == ESP_OK && value <= portula_codec_gain_max()) {
+        s_jack_level = value;
+    }
+    s_snap.level_step = s_snap.mode == PORTULA_MODE_BT_JACK ? s_jack_level : s_line_level;
     if (nvs_get_u8(nvs, "mute", &value) == ESP_OK) {
         s_snap.muted = value != 0;
     }
@@ -161,6 +192,10 @@ static void nvs_load(void)
     }
     size_t len = sizeof(s_last);
     nvs_get_blob(nvs, "last", s_last, &len);
+    len = sizeof(s_jlast);
+    if (nvs_get_blob(nvs, "jlast", s_jlast, &len) != ESP_OK || len != sizeof(s_jlast)) {
+        memset(s_jlast, 0, sizeof(s_jlast));
+    }
     len = sizeof(s_peers);
     if (nvs_get_blob(nvs, "peers", &s_peers, &len) != ESP_OK || len != sizeof(s_peers) ||
         s_peers.count > PORTULA_PEER_MAX) {
@@ -217,8 +252,8 @@ static bool stop_mode(void)
     media_cancel();
     pairing_finish(true, false);
     portula_encoder_take_restart();
-    if (!portula_encoder_stop()) {
-        ESP_LOGE(TAG, "encoder still running, mode left up");
+    if (!portula_encoder_stop() || !portula_decoder_stop()) {
+        ESP_LOGE(TAG, "audio task still running, mode left up");
         return false;
     }
     if (s_radio) {
@@ -232,7 +267,7 @@ static bool stop_mode(void)
     s_snap.link = PORTULA_LINK_DOWN;
     s_snap.discovering = false;
     s_snap.level_known = false;
-    copy_label(s_snap.label, "No sink");
+    copy_label(s_snap.label, idle_label());
     memset(s_snap.meter, 0, sizeof(s_snap.meter));
     s_snap.clip = false;
     snap_unlock();
@@ -253,23 +288,36 @@ static void show_peer(const uint8_t *addr)
     snap_unlock();
 }
 
-static void start_mode(void)
+static void start_mode(portula_mode_t mode)
 {
+    uint8_t level;
+    bool muted;
+    bool jack = mode == PORTULA_MODE_BT_JACK;
+    uint8_t *last;
+    if (mode != PORTULA_MODE_LINE_BT && mode != PORTULA_MODE_BT_JACK) {
+        return;
+    }
+    if (s_snap.mode == PORTULA_MODE_BT_JACK) {
+        s_jack_level = s_snap.level_step;
+    } else {
+        s_line_level = s_snap.level_step;
+    }
     if (!stop_mode()) {
         return;
     }
-    uint8_t level;
-    bool muted;
+    s_jack = jack;
+    level = jack ? s_jack_level : s_line_level;
     snap_lock();
-    s_snap.mode = PORTULA_MODE_LINE_BT;
+    s_snap.mode = mode;
+    s_snap.level_step = level;
     s_snap.sample_hz = 44100;
     s_snap.codec = PORTULA_CODEC_SBC;
-    level = s_snap.level_step;
+    copy_label(s_snap.label, idle_label());
     muted = s_snap.muted;
     snap_unlock();
     nvs_store();
 
-    if (portula_codec_open(level, muted)) {
+    if (jack ? portula_codec_play(level, false) : portula_codec_open(level, muted)) {
         snap_lock();
         s_snap.level_known = true;
         s_snap.level_max = portula_codec_gain_max();
@@ -278,23 +326,24 @@ static void start_mode(void)
         snap_lock();
         s_snap.level_known = false;
         snap_unlock();
-        ESP_LOGW(TAG, "line input is not running");
+        ESP_LOGW(TAG, "%s is not running", jack ? "headphone output" : "line input");
     }
 
-    if (!portula_a2dp_start()) {
+    if (!portula_a2dp_start(jack)) {
         snap_lock();
         s_snap.link = PORTULA_LINK_DOWN;
         snap_unlock();
         return;
     }
     s_radio = true;
-    if (!addr_zero(s_last)) {
-        memcpy(s_wanted, s_last, 6);
-        show_peer(s_last);
+    last = role_last();
+    if (!addr_zero(last)) {
+        memcpy(s_wanted, last, 6);
+        show_peer(last);
         snap_lock();
         s_snap.link = PORTULA_LINK_WAIT;
         snap_unlock();
-        portula_a2dp_connect(s_last);
+        portula_a2dp_connect(last);
     }
 }
 
@@ -312,15 +361,17 @@ static void accept_conn(const portula_bt_evt_t *evt)
     s_hdl = evt->conn_hdl;
     s_tx_restarts = 0;
     portula_a2dp_set_conn(evt->conn_hdl, evt->mtu);
-    memcpy(s_last, evt->addr, 6);
+    memcpy(role_last(), evt->addr, 6);
     remember(evt->addr, NULL, 0, false);
     show_peer(evt->addr);
     snap_lock();
     s_snap.link = PORTULA_LINK_WAIT;
     snap_unlock();
     nvs_store();
-    media_cancel();
-    media_kick();
+    if (!s_jack) {
+        media_cancel();
+        media_kick();
+    }
 }
 
 static void on_bt(const portula_bt_evt_t *evt)
@@ -340,12 +391,13 @@ static void on_bt(const portula_bt_evt_t *evt)
             pairing_finish(true, false);
             portula_encoder_take_restart();
             portula_encoder_stop();
+            portula_decoder_stop();
             s_hdl = 0;
             portula_a2dp_set_conn(0, 0);
             snap_lock();
             s_snap.link = PORTULA_LINK_DOWN;
             s_snap.codec = PORTULA_CODEC_SBC;
-            copy_label(s_snap.label, "No sink");
+            copy_label(s_snap.label, idle_label());
             memset(s_snap.meter, 0, sizeof(s_snap.meter));
             s_snap.clip = false;
             snap_unlock();
@@ -358,17 +410,22 @@ static void on_bt(const portula_bt_evt_t *evt)
             s_snap.link = PORTULA_LINK_UP;
             snap_unlock();
             if (s_cfg) {
-                portula_encoder_start(&s_mcc);
+                if (s_jack) {
+                    portula_decoder_start(&s_mcc);
+                } else {
+                    portula_encoder_start(&s_mcc);
+                }
             }
         } else {
             s_audio = false;
             bool restart = portula_encoder_take_restart();
             portula_encoder_stop();
+            portula_decoder_stop();
             if (s_hdl != 0) {
                 snap_lock();
                 s_snap.link = PORTULA_LINK_WAIT;
                 snap_unlock();
-                if (restart && s_tx_restarts < 3) {
+                if (!s_jack && restart && s_tx_restarts < 3) {
                     s_tx_restarts++;
                     ESP_LOGW(TAG, "restart a2dp stream");
                     media_kick();
@@ -404,19 +461,27 @@ static void on_bt(const portula_bt_evt_t *evt)
                 ESP_LOGE(TAG, "keeping the i2s rate, encoder still running");
                 break;
             }
+            if (change && !portula_decoder_stop()) {
+                ESP_LOGE(TAG, "keeping the i2s rate, decoder still running");
+                break;
+            }
             portula_codec_set_rate(hz);
             snap_lock();
             s_snap.sample_hz = hz;
             s_snap.codec = codec;
             snap_unlock();
             if (s_audio) {
-                portula_encoder_start(&s_mcc);
+                if (s_jack) {
+                    portula_decoder_start(&s_mcc);
+                } else {
+                    portula_encoder_start(&s_mcc);
+                }
             }
         }
         break;
     }
     case PORTULA_BT_FOUND:
-        if (!portula_inquiry_keep(evt->has_cod, evt->cod, known_peer(evt->addr))) {
+        if (!portula_inquiry_keep_role(evt->has_cod, evt->cod, known_peer(evt->addr), s_jack)) {
             break;
         }
         remember(evt->addr, evt->name, evt->rssi, evt->rssi_known);
@@ -427,7 +492,7 @@ static void on_bt(const portula_bt_evt_t *evt)
     case PORTULA_BT_NAME:
         if (evt->name[0] != '\0') {
             remember(evt->addr, evt->name, 0, false);
-            if (addr_eq(evt->addr, s_last) && s_snap.link != PORTULA_LINK_DOWN) {
+            if (addr_eq(evt->addr, role_last()) && s_snap.link != PORTULA_LINK_DOWN) {
                 show_peer(evt->addr);
             }
         }
@@ -473,12 +538,13 @@ static void drop_link(const uint8_t *addr)
     pairing_finish(true, false);
     portula_encoder_take_restart();
     portula_encoder_stop();
+    portula_decoder_stop();
     portula_a2dp_disconnect(addr);
     s_hdl = 0;
     portula_a2dp_set_conn(0, 0);
     snap_lock();
     s_snap.link = PORTULA_LINK_DOWN;
-    copy_label(s_snap.label, "No sink");
+    copy_label(s_snap.label, idle_label());
     memset(s_snap.meter, 0, sizeof(s_snap.meter));
     s_snap.clip = false;
     snap_unlock();
@@ -489,7 +555,7 @@ static void forget_addr(const uint8_t *addr)
     if (addr == NULL || addr_zero(addr)) {
         return;
     }
-    if (addr_eq(addr, s_wanted) || (s_hdl != 0 && addr_eq(addr, s_last))) {
+    if (addr_eq(addr, s_wanted) || (s_hdl != 0 && (addr_eq(addr, s_last) || addr_eq(addr, s_jlast)))) {
         drop_link(addr);
     }
     if (addr_eq(addr, s_wanted)) {
@@ -497,6 +563,9 @@ static void forget_addr(const uint8_t *addr)
     }
     if (addr_eq(addr, s_last)) {
         memset(s_last, 0, sizeof(s_last));
+    }
+    if (addr_eq(addr, s_jlast)) {
+        memset(s_jlast, 0, sizeof(s_jlast));
     }
     snap_lock();
     if (portula_peer_forget(&s_peers, addr)) {
@@ -512,18 +581,19 @@ static void clear_devices(void)
     uint8_t addr[6];
     memcpy(addr, s_wanted, 6);
     if (addr_zero(addr)) {
-        memcpy(addr, s_last, 6);
+        memcpy(addr, role_last(), 6);
     }
     if (!addr_zero(addr)) {
         drop_link(addr);
     }
     memset(s_wanted, 0, sizeof(s_wanted));
     memset(s_last, 0, sizeof(s_last));
+    memset(s_jlast, 0, sizeof(s_jlast));
     snap_lock();
     portula_peer_clear(&s_peers);
     s_snap.peer_gen++;
     s_snap.link = PORTULA_LINK_DOWN;
-    copy_label(s_snap.label, "No sink");
+    copy_label(s_snap.label, idle_label());
     memset(s_snap.meter, 0, sizeof(s_snap.meter));
     s_snap.clip = false;
     snap_unlock();
@@ -535,8 +605,8 @@ static void handle(const bridge_msg_t *msg)
 {
     switch (msg->kind) {
     case MSG_MODE:
-        if (msg->mode == PORTULA_MODE_LINE_BT) {
-            start_mode();
+        if (msg->mode == PORTULA_MODE_LINE_BT || msg->mode == PORTULA_MODE_BT_JACK) {
+            start_mode((portula_mode_t)msg->mode);
         }
         break;
     case MSG_CONNECT:
@@ -556,7 +626,14 @@ static void handle(const bridge_msg_t *msg)
         pairing_finish(true, false);
         portula_encoder_take_restart();
         portula_encoder_stop();
+        portula_decoder_stop();
         portula_a2dp_disconnect(s_wanted);
+        break;
+    case MSG_PLAY:
+        if (!s_jack || !s_radio) {
+            break;
+        }
+        portula_a2dp_toggle_play(!s_audio);
         break;
     case MSG_INQUIRY:
         if (!s_radio) {
@@ -681,7 +758,7 @@ void portula_bridge_init(void)
     }
     bridge_msg_t msg = {
         .kind = MSG_MODE,
-        .mode = PORTULA_MODE_LINE_BT,
+        .mode = (uint8_t)s_snap.mode,
     };
     post(&msg);
 }
@@ -716,7 +793,7 @@ int portula_bridge_copy_peers(portula_peer_view_t *out, int max)
         copy_label(out[i].name, s_peers.item[i].name);
         out[i].rssi = s_peers.item[i].rssi;
         out[i].rssi_known = s_peers.item[i].rssi_known;
-        out[i].connected = s_snap.link != PORTULA_LINK_DOWN && addr_eq(s_peers.item[i].addr, s_last);
+        out[i].connected = s_snap.link != PORTULA_LINK_DOWN && addr_eq(s_peers.item[i].addr, role_last());
     }
     snap_unlock();
     return n;
@@ -767,6 +844,12 @@ void portula_bridge_level_step(int delta)
 void portula_bridge_mute_toggle(void)
 {
     bridge_msg_t msg = {.kind = MSG_MUTE};
+    post(&msg);
+}
+
+void portula_bridge_play_toggle(void)
+{
+    bridge_msg_t msg = {.kind = MSG_PLAY};
     post(&msg);
 }
 

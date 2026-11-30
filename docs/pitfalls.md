@@ -97,8 +97,8 @@ Agents read this file before design or implementation work, and they add to it w
 ### P-0015 Phase creep
 
 - **Status:** Open
-- **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not add an A2DP sink, Wi-Fi, or card playback while the Audio Kit profile runs the phase-1 path. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. The Audio Kit profile is assigned and it runs the phase-1 path ([D-0017](decisions.md#d-0017-a1s-kit)). A heard run of line-to-Bluetooth and Bluetooth-to-the-jack is still the bench ([D-0003](decisions.md#d-0003-boards)). The sink mode is not in this image. The bench pass does not replace that assignment ([D-0029](decisions.md#d-0029-a1s-pin-probe)). The AAC heap pass records the open and does not register the endpoint ([D-0031](decisions.md#d-0031-aac-heap-probe)).
+- **Avoid:** Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not run the A2DP source and the A2DP sink as one session. Do not add Wi-Fi or card playback in this phase. Do not start the Atom Lite drivers while that board is unbuilt.
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. The Audio Kit profile is assigned ([D-0017](decisions.md#d-0017-a1s-kit)). Phase 1 and phase 2 are both in this image, and each is its own mode ([P-0094](#p-0094-sink-role)). A heard run of line-to-Bluetooth and Bluetooth-to-the-jack is still the bench ([D-0003](decisions.md#d-0003-boards)). The bench pass does not replace that assignment ([D-0029](decisions.md#d-0029-a1s-pin-probe)). The AAC heap pass records the open and does not register the endpoint ([D-0031](decisions.md#d-0031-aac-heap-probe)).
 
 ### P-0016 One navigation model
 
@@ -567,3 +567,27 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not PWM GPIO21 on the Audio Kit. Do not dim that net with a duty cycle.
 - **Why:** GPIO21 is the Waveshare BL pin and both NS4150C CTRL pins. High turns the backlight on and takes the amplifiers out of shutdown. Low turns the backlight off and shuts both amplifiers down. A 5 kHz LEDC duty chops CTRL. The Core backlight stays a PWM. After the dim timeout this image drives the kit pin low ([hardware](hardware.md)).
+
+### P-0094 Sink role
+
+- **Status:** Open
+- **Avoid:** Do not initialize the A2DP source and the A2DP sink together. Do not decode in the audio callback. Do not give the AAC decoder an ADTS header. Do not open the SBC decoder and the AAC decoder for one stream. Do not enable the speaker outputs for this mode. Do not clock DOUT while the source mode is up. Do not treat this registration as a heard session.
+- **Why:** `BT_A2DP_SEP_NUM_MAX` is 3, and the sink uses the same three endpoints as the source. The external-codec callback receives one raw AAC frame after the stack strips LATM, or SBC frames after the frame-count byte, and the callback frees that buffer. The decoder task is the one that opens a decoder and writes I2S. Register 4 bit 5 is LOUT1 and bit 3 is LOUT2. The Core jack is LOUT2/ROUT2. The kit playback enables LOUT1/ROUT1, which Rev 5.0 names as the headphone pair, and leaves LOUT2/ROUT2 off. GPIO21 high takes the speaker amplifiers out of shutdown ([P-0093](#p-0093-audio-kit-backlight)). Core DOUT is the lamp data pin and is driven only in this mode ([P-0051](#p-0051-audio-and-go-bottom)). A linked decoder is not a passed listening session ([P-0006](#p-0006-external-codec)).
+
+### P-0095 DAC release
+
+- **Status:** Open
+- **Avoid:** Do not release ES8388 register 2 with the ADC run value `0x55` on the playback path. Do not set bit 7.
+- **Why:** Register 2, from bit 7, is `adc_DigPDN`, `dac_DigPDN`, `adc_stm_rst`, `dac_stm_rst`, `ADCDLL_PDN`, `DACDLL_PDN`, `adcVref_PDN`, `dacVref_PDN`. A 1 powers that block down or holds it in reset. `0x55` is the ADC release: bit 7 is clear, and bits 6, 4, 2, and 0 are set, so the DAC digital block, state machine, DLL, and reference stay down. Playback writes register 4, the mixer, and the volume, then releases register 2 as `0x00` after the clocks. Bit 7 stays clear ([P-0076](#p-0076-adc-digital-reset)). The ADC path still releases `0x55`.
+
+### P-0096 Decoder stack
+
+- **Status:** Open
+- **Avoid:** Do not run the sink decoder on the encoder stack of 8192.
+- **Why:** The esp_audio_codec note says the task that runs a decoder needs about 20 KB of stack. The sink task is 20480 bytes, on CPU 1 at priority 2. The encoder task stays 8192. A failed `esp_audio_dec_register_default` is not remembered, so the next stream tries the registration again.
+
+### P-0097 AVRCP release
+
+- **Status:** Open
+- **Avoid:** Do not send the AVRCP release in the same call as the press. Do not send a press before the peer has connected as a target.
+- **Why:** The controller callback reports a connection only when the peer's features include the target role. The press uses one transaction label. The release uses that same label after the press response. A peer that is only a controller does not get a press.

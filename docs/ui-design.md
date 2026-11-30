@@ -75,11 +75,13 @@ Browsing focus moves through the flow banner, the peer card, and the level bar. 
 
 Phase 1 is line to Bluetooth. The banner reads the jack toward Bluetooth. The card names the sink, or that no sink is connected. The level is input gain. While it is captured, its frame is two solid pixels, Next steps it up and stops at the top, and holding Next repeats that step until the top ([P-0088](pitfalls.md#p-0088-level-rail)). Activate mutes. Mute is a bridge command. The step size is whatever the codec driver exposes. The screen does not invent a decibel table. A clip mark uses the warning color when the snapshot says the input peaked. The link line is what says whether audio is up ([UC-04](use-cases.md#uc-04-see-that-nothing-is-playing)).
 
+Phase 2 uses this home for Bluetooth to the jack. The banner reads Bluetooth toward the jack. The card names the phone, or that no phone is connected. The level is output volume for that mode. Activate on the captured level is play/pause.
+
 A jack mark is drawn only from the snapshot. Phase 1 cares about the input jack. Phase 2 cares about the output jack. The STM32 insert bit is not coded from the disputed sheet ([P-0053](pitfalls.md#p-0053-m144-register-sheet)). An absent jack is not described as a link.
 
 ## Menu
 
-The menu lists the modes included in the running phase, then Settings. Phase 1 lists line to Bluetooth, then Settings. Later phases add their mode row in that phase ([P-0015](pitfalls.md#p-0015-phase-creep)). The active mode is marked with its accent.
+The menu lists line to Bluetooth, Bluetooth to the jack, then Settings. Later phases add their mode row in that phase ([P-0015](pitfalls.md#p-0015-phase-creep)). The active mode is marked with its accent.
 
 Activate on a mode row selects it. Starting a mode stops the mode that was running ([requirements](requirements.md)). Bluetooth and Wi-Fi are not up together ([P-0002](pitfalls.md#p-0002-one-radio)). The menu names that change. The handoff is a stop, then a start ([software](software.md)).
 
@@ -112,7 +114,7 @@ Jack standard and lamp brightness are not entries. The CTIA/OMTP default is unre
 
 ## Later phases
 
-Phase 2 uses this home for Bluetooth to the jack. The phone is the card, the level is output volume, and Activate on the captured level is play/pause. A track title goes in the short label when the stack has one. Phase 3 uses the same receive shape: the card carries the address and the protocol once [D-0025](decisions.md#d-0025-network-renderer) chooses it. Phase 4 uses the phase 1 shape, with the listener on the card. The session on the card is 16-bit stereo PCM at 44.1 kHz or 48 kHz ([D-0006](decisions.md#d-0006-pcm), [P-0050](pitfalls.md#p-0050-renderer-before-sender)).
+A track title goes in the short label when the stack has one. Phase 3 uses the same receive shape: the card carries the address and the protocol once [D-0025](decisions.md#d-0025-network-renderer) chooses it. Phase 4 uses the phase 1 shape, with the listener on the card. The session on the card is 16-bit stereo PCM at 44.1 kHz or 48 kHz ([D-0006](decisions.md#d-0006-pcm), [P-0050](pitfalls.md#p-0050-renderer-before-sender)).
 
 The same three actions cover those screens. Elaboration is density and feedback on this grid ([P-0016](pitfalls.md#p-0016-one-navigation-model)).
 

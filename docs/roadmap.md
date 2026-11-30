@@ -1,8 +1,8 @@
 # Roadmap
 
-Status: phase 1 in the tree · 2026-12-01
+Status: phase 1 and phase 2 in the tree · 2026-12-01
 
-The image implements phase 1 on the Core Basic profile and on the Audio Kit profile. Atom Lite still logs and leaves its buses closed. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
+The image implements phase 1 and phase 2 on the Core Basic profile and on the Audio Kit profile. Atom Lite still logs and leaves its buses closed. Porta and Postern stay halted. Their Bluetooth and shell lessons are in [pitfalls](pitfalls.md) and [decisions](decisions.md). Their firmware is not imported.
 
 ## Phase 1
 
@@ -10,13 +10,13 @@ Line in to one A2DP sink on the Core Basic stack, with the screen that shows the
 
 ## Phase 2
 
-A2DP sink to the 3.5 mm output on the Core Basic, as its own mode. This phase needs a DAC on the chosen codec. An ADC-only part does not satisfy it ([P-0023](pitfalls.md#p-0023-adc-only)).
+A2DP sink to the 3.5 mm output, as its own mode, on the Core Basic profile and on the Audio Kit profile. The offer is the phase 1 offer: MPEG-4 AAC LC at 44.1 kHz, the same codec at 48 kHz, and SBC. The source and the sink are not one session ([P-0094](pitfalls.md#p-0094-sink-role)). This phase needs a DAC on the chosen codec. An ADC-only part does not satisfy it ([P-0023](pitfalls.md#p-0023-adc-only)).
 
 This phase records the memory test and the AAC assessment ([P-0004](pitfalls.md#p-0004-sbc-first), [D-0006](decisions.md#d-0006-pcm)). SBC has passed on the Core Basic. During an earlier stream the diagnostics read a free heap moving through the 140000s, a minimum of 140116, and a largest block of 110592. The Audio Kit datasheet's 64 Mbit of PSRAM is not this record. Those three numbers are the watermark with the SBC encoder already open.
 
 On 2026-11-28 the `aac-heap` pass ran on the first SBC stream of the probe image ([D-0031](decisions.md#d-0031-aac-heap-probe)). Before the open the log read free 145868, minimum 145864, largest 110592. The open returned ok: free 91656, minimum 91620, largest 90112, input 4096, output 1736. One silent frame returned ok: free 85744, minimum 81368, largest 81920, 371 bytes. After close the log read free 145672, minimum 81352, largest 110592. The largest block was 110592 again. The minimum stays 81352 for the rest of that boot. The same boot logged `pcm peak 396`. The source now registers that encoder beside SBC. A linked encoder is not a passed session ([P-0006](pitfalls.md#p-0006-external-codec), [P-0086](pitfalls.md#p-0086-aac-source)).
 
-The last step is on the ESP32-Audio-Kit V2.2. The screen is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). I2C, the bit clock, and the cable are assigned in the profile ([D-0017](decisions.md#d-0017-a1s-kit), [hardware](hardware.md)). ASDOUT is GPIO35. What remains is a heard run of line-to-Bluetooth and Bluetooth-to-the-jack on the kit. The sink mode is not in this image.
+The last step is on the ESP32-Audio-Kit V2.2. The screen is the Waveshare 2.4inch LCD Module ([D-0026](decisions.md#d-0026-audio-kit-screen)). I2C, the bit clock, and the cable are assigned in the profile ([D-0017](decisions.md#d-0017-a1s-kit), [hardware](hardware.md)). ASDOUT is GPIO35. The sink mode is in this image. What remains is a heard run of line-to-Bluetooth and Bluetooth-to-the-jack.
 
 ## Phase 3
 

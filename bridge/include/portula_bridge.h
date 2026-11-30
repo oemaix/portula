@@ -24,6 +24,7 @@
 typedef enum {
     PORTULA_MODE_IDLE = 0,
     PORTULA_MODE_LINE_BT,
+    PORTULA_MODE_BT_JACK,
 } portula_mode_t;
 
 typedef enum {
@@ -80,6 +81,7 @@ void portula_bridge_disconnect(void);
 void portula_bridge_inquiry(void);
 void portula_bridge_level_step(int delta);
 void portula_bridge_mute_toggle(void);
+void portula_bridge_play_toggle(void);
 void portula_bridge_cycle_backlight(void);
 void portula_bridge_pairing_reply(bool accept);
 void portula_bridge_forget(const uint8_t addr[6]);

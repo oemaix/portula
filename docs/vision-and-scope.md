@@ -30,4 +30,4 @@ Phase 1 is line in to A2DP on the Core Basic, with enough UI to pair and to show
 
 ## This phase
 
-The image is C on ESP-IDF v6.1 at the repository root ([D-0005](decisions.md#d-0005-framework)). Phase 1 is in the tree for the Core Basic profile and for the Audio Kit profile. It does not start Wi-Fi or an A2DP sink.
+The image is C on ESP-IDF v6.1 at the repository root ([D-0005](decisions.md#d-0005-framework)). Phase 1 and phase 2 are in the tree for the Core Basic profile and for the Audio Kit profile. The sink and the source are different modes. The image does not start Wi-Fi.

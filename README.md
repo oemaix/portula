@@ -8,7 +8,7 @@ The name sits in the same series as the other two. Porta is the gate. Postern is
 
 Porta and Postern are halted. Porta reaches Spotify login and the track name, then the access point refuses the legacy audio key, so the jack stays silent. Postern, the Stamp Pico image, is unused until a project needs it again. Portula does not resume either tree. The jobs and the order are in [docs/roadmap.md](docs/roadmap.md).
 
-**Status:** Phase 1 is in the tree for the Core Basic profile: line in to one SBC A2DP sink, with the screen that shows the link and picks a device. Other profiles leave their buses closed. No board has been flashed from this tree. A build is not a listening test.
+**Status:** Phase 1 and phase 2 are in the tree for the Core Basic profile and the Audio Kit profile. Phase 1 is line in to Bluetooth. Phase 2 is Bluetooth to the jack, with AAC at 44.1 kHz, AAC at 48 kHz, and SBC. Atom Lite leaves its buses closed. No board has been flashed from this tree. A build is not a listening test.
 
 ## Jobs
 

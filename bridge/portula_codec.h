@@ -24,6 +24,8 @@
 
 /* Scan, then the ES8388 ADC as I2S slave. False leaves the buses closed. */
 bool portula_codec_open(uint8_t gain_step, bool muted);
+/* Headphone DAC. The source sequence is left unchanged. */
+bool portula_codec_play(uint8_t level_step, bool muted);
 void portula_codec_close(void);
 bool portula_codec_ready(void);
 
@@ -37,6 +39,9 @@ void portula_codec_set_rate(uint32_t sample_hz);
 
 /* One I2S read. Times out so the encoder task can see its stop flag. */
 esp_err_t portula_codec_read(void *pcm, size_t bytes, size_t *got);
+
+/* One I2S write. Times out so the decoder task can see its stop flag. */
+esp_err_t portula_codec_write(const void *pcm, size_t bytes);
 
 /* Drop samples already sitting in the DMA. The next read then blocks on the codec clock. */
 void portula_codec_drain(void);

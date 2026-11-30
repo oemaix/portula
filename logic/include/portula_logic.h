@@ -46,6 +46,7 @@
 #define PORTULA_COL_TEXT 0xF7BF
 #define PORTULA_COL_SECOND 0x8CB4
 #define PORTULA_COL_ACCENT 0x0619
+#define PORTULA_COL_JACK 0x2C1D
 #define PORTULA_COL_WARN 0xEAAA
 
 #define PORTULA_LONG_US 750000
@@ -118,7 +119,9 @@ typedef enum {
     PORTULA_NAV_PAIR_NO,
     PORTULA_NAV_LEVEL,
     PORTULA_NAV_MUTE,
+    PORTULA_NAV_PLAY,
     PORTULA_NAV_LINE_BT,
+    PORTULA_NAV_BT_JACK,
     PORTULA_NAV_BACKLIGHT,
     PORTULA_NAV_INQUIRY,
     PORTULA_NAV_CONNECT,
@@ -142,6 +145,8 @@ typedef struct {
     portula_nav_cmd_t cmd;
     int level_delta;
     int peer_index;
+    /* Captured Activate is play/pause while Bluetooth-to-the-jack is the mode. */
+    bool playback;
 } portula_nav_t;
 
 typedef struct {
@@ -239,7 +244,10 @@ void portula_copy_bt_name(char *dst, size_t dst_len, const uint8_t *src, size_t 
 void portula_format_pairing_code(char *dst, size_t dst_len, uint32_t code);
 
 bool portula_cod_is_audio(uint32_t cod);
+bool portula_cod_is_phone(uint32_t cod);
 bool portula_inquiry_keep(bool has_cod, uint32_t cod, bool known);
+/* phone keeps a handset as well as an audio device. The source list does not. */
+bool portula_inquiry_keep_role(bool has_cod, uint32_t cod, bool known, bool phone);
 bool portula_cfm_for_selected(const uint8_t addr[6], const uint8_t expect[6]);
 bool portula_accept_legacy_pin(void);
 bool portula_accept_passkey(void);
@@ -346,10 +354,18 @@ uint8_t portula_adc_ctrl(bool muted);
 uint8_t portula_es8388_adc_power(void);
 uint8_t portula_es8388_dig_hold(void);
 uint8_t portula_es8388_dig_run(void);
+/* Playback release. Bit 7 stays clear. The ADC release leaves the DAC down. */
+uint8_t portula_es8388_dac_run(void);
 uint8_t portula_es8388_same_lrck(void);
 bool portula_es8388_levels_ready(uint8_t reg3, uint8_t reg14);
 bool portula_rate_ok(uint32_t hz);
 int portula_es8388_writes(uint8_t gain, bool muted, portula_codec_write_t *out, int cap);
+/* Digital volume for registers 26 and 27. Step 8 is 0 dB. Silence is −96 dB. */
+uint8_t portula_dac_vol(uint8_t step);
+uint8_t portula_dac_silence(void);
+/* Register 4 with both DACs up. lout1 is LOUT1/ROUT1. The other pair stays off. */
+uint8_t portula_es8388_hp_power(bool lout1);
+int portula_es8388_play_writes(bool lout1, uint8_t step, portula_codec_write_t *out, int cap);
 
 /* Audio Kit master listen and sample trials. The probe logs these results. */
 #define PORTULA_A1S_EDGE_MIN 32

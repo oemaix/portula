@@ -95,6 +95,14 @@ static void test_inquiry_and_pairing(void)
     CHECK(portula_inquiry_keep(true, 0x000400, false));
     CHECK(!portula_inquiry_keep(true, 0x000200, true));
     CHECK(!portula_inquiry_keep(true, 0x000200, false));
+    CHECK(portula_cod_is_phone(0x000200));
+    CHECK(!portula_cod_is_phone(0x000400));
+    CHECK(portula_inquiry_keep_role(true, 0x000200, false, true));
+    CHECK(portula_inquiry_keep_role(true, 0x000400, false, true));
+    CHECK(!portula_inquiry_keep_role(true, 0x000100, false, true));
+    CHECK(portula_inquiry_keep_role(false, 0, true, true));
+    CHECK(!portula_inquiry_keep_role(false, 0, false, true));
+    CHECK(!portula_inquiry_keep_role(true, 0x000200, true, false));
 
     CHECK(portula_cfm_for_selected(selected, selected));
     CHECK(!portula_cfm_for_selected(other, selected));
@@ -264,7 +272,8 @@ static void test_navigation(void)
     nav.screen = PORTULA_SCREEN_HOME;
 
     CHECK(portula_nav_rows(PORTULA_SCREEN_HOME, 0) == 3);
-    CHECK(portula_nav_rows(PORTULA_SCREEN_MENU, 0) == 2);
+    CHECK(portula_nav_rows(PORTULA_SCREEN_MENU, 0) == 3);
+    CHECK(portula_nav_rows(PORTULA_SCREEN_SETTINGS, 0) == 2);
     CHECK(portula_nav_rows(PORTULA_SCREEN_DEVICES, 0) == 1);
     CHECK(portula_nav_rows(PORTULA_SCREEN_DEVICES, 3) == 6);
     CHECK(portula_device_row(0, 3) == PORTULA_DEV_SEARCH);
@@ -297,6 +306,11 @@ static void test_navigation(void)
     portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 0, false);
     CHECK(nav.cmd == PORTULA_NAV_MUTE);
     CHECK(nav.captured);
+    nav.playback = true;
+    portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 0, false);
+    CHECK(nav.cmd == PORTULA_NAV_PLAY);
+    CHECK(nav.captured);
+    nav.playback = false;
     portula_nav_apply(&nav, PORTULA_ACTION_BACK, false, 0, false);
     CHECK(!nav.captured);
     CHECK(nav.cmd == PORTULA_NAV_NONE);
@@ -310,6 +324,12 @@ static void test_navigation(void)
 
     nav.screen = PORTULA_SCREEN_MENU;
     nav.focus = 1;
+    portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 0, false);
+    CHECK(nav.cmd == PORTULA_NAV_BT_JACK);
+    CHECK(nav.screen == PORTULA_SCREEN_HOME && nav.focus == 0);
+
+    nav.screen = PORTULA_SCREEN_MENU;
+    nav.focus = 2;
     portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 0, false);
     CHECK(nav.screen == PORTULA_SCREEN_SETTINGS && nav.focus == 0);
     portula_nav_apply(&nav, PORTULA_ACTION_ACTIVATE, false, 0, false);
@@ -620,6 +640,8 @@ static void test_sbc_and_codec(void)
     CHECK(portula_es8388_adc_power() == 0x00);
     CHECK(portula_es8388_dig_hold() == 0xF3);
     CHECK(portula_es8388_dig_run() == 0x55);
+    CHECK(portula_es8388_dac_run() == 0x00);
+    CHECK(portula_es8388_dac_run() != portula_es8388_dig_run());
     CHECK(portula_es8388_same_lrck() == 0x80);
     CHECK(portula_es8388_levels_ready(0x00, 0x00));
     CHECK(!portula_es8388_levels_ready(0xFC, 0x30));
@@ -671,6 +693,32 @@ static void test_sbc_and_codec(void)
     n = portula_es8388_writes(4, false, seq, 16);
     CHECK(n == 16);
     CHECK(seq[15].reg == 0x0F && seq[15].val == 0x00);
+
+    CHECK(portula_dac_vol(8) == 0x00);
+    CHECK(portula_dac_vol(4) == 0x30);
+    CHECK(portula_dac_vol(0) == 0x60);
+    CHECK(portula_dac_vol(30) == 0x00);
+    CHECK(portula_dac_silence() == 0xC0);
+    CHECK(portula_es8388_hp_power(false) == 0x0C);
+    CHECK(portula_es8388_hp_power(true) == 0x30);
+    n = portula_es8388_play_writes(false, 4, seq, 15);
+    CHECK(n == 15);
+    CHECK(portula_es8388_play_writes(false, 4, seq, 14) == -1);
+    CHECK(seq[6].reg == 0x04 && seq[6].val == 0x0C);
+    CHECK(seq[7].reg == 0x17 && seq[7].val == 0x18);
+    CHECK(seq[8].reg == 0x18 && seq[8].val == 0x02);
+    CHECK(seq[9].reg == 0x1A && seq[9].val == 0x30);
+    CHECK(seq[10].reg == 0x1B && seq[10].val == 0x30);
+    CHECK(seq[11].reg == 0x27 && seq[11].val == 0xB8);
+    CHECK(seq[12].reg == 0x2A && seq[12].val == 0xB8);
+    CHECK(seq[13].reg == 0x30 && seq[13].val == 0x1E);
+    CHECK(seq[14].reg == 0x31 && seq[14].val == 0x1E);
+    n = portula_es8388_play_writes(true, 8, seq, 15);
+    CHECK(n == 15);
+    CHECK(seq[6].val == 0x30);
+    CHECK(seq[9].val == 0x00);
+    CHECK(seq[13].reg == 0x2E && seq[13].val == 0x1E);
+    CHECK(seq[14].reg == 0x2F && seq[14].val == 0x1E);
 }
 
 static void test_panel_and_font(void)
@@ -902,7 +950,15 @@ static void test_tree_locks(void)
     CHECK(file_has_line("sdkconfig.defaults", "CONFIG_AUDIO_ENCODER_SBC_SUPPORT=y"));
     CHECK(file_has_line("sdkconfig.defaults", "CONFIG_AUDIO_ENCODER_AAC_SUPPORT=y"));
     CHECK(file_has_line("sdkconfig.defaults", "CONFIG_BT_A2DP_CODEC_AAC_ENABLED=y"));
-    CHECK(file_has_line("sdkconfig.defaults", "# CONFIG_AUDIO_DECODER_AAC_SUPPORT is not set"));
+    CHECK(file_has_line("sdkconfig.defaults", "CONFIG_AUDIO_DECODER_AAC_SUPPORT=y"));
+    CHECK(file_has_line("sdkconfig.defaults", "CONFIG_AUDIO_DECODER_SBC_SUPPORT=y"));
+    CHECK(file_has_line("sdkconfig.defaults", "# CONFIG_AUDIO_DECODER_MP3_SUPPORT is not set"));
+    CHECK(file_has_line("bridge/portula_a2dp.c", "        err = esp_a2d_sink_register_stream_endpoint(seid, mcc);"));
+    CHECK(file_has_line("bridge/portula_codec.c", "        release_digital(portula_es8388_dig_run());"));
+    CHECK(file_has_line("bridge/portula_codec.c", "    if (!release_digital(portula_es8388_dac_run())) {"));
+    CHECK(file_has_line("bridge/portula_sink.c", "#define PORTULA_DECODER_STACK 20480"));
+    CHECK(file_has_line("bridge/portula_a2dp.c", "    err = esp_avrc_ct_send_passthrough_cmd(tl, key, ESP_AVRC_PT_CMD_STATE_PRESSED);"));
+    CHECK(!file_has_line("bridge/portula_a2dp.c", "    esp_avrc_ct_send_passthrough_cmd(tl, key, ESP_AVRC_PT_CMD_STATE_RELEASED);"));
     CHECK(file_has_line("sdkconfig.defaults", "# CONFIG_PORTULA_AAC_HEAP_PROBE is not set"));
     CHECK(!file_has_line("sdkconfig.defaults", "CONFIG_PORTULA_AAC_HEAP_PROBE=y"));
     CHECK(file_has_line("probe/sdkconfig.aac-heap", "CONFIG_PORTULA_AAC_HEAP_PROBE=y"));

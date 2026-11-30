@@ -5,7 +5,8 @@
 # A 320x240 paint overflows the 3584-byte main task (P-0018).
 # Phase 1 does not call esp_wifi_init (P-0002). On IDF 6.1,
 # CONFIG_ESP_WIFI_ENABLED has no prompt and stays at the SoC default.
-# AAC is the source codec when the sink accepts it. SBC stays registered (P-0006).
+# AAC is offered at 44.1 kHz and at 48 kHz, with SBC, for the source and the sink.
+# The two roles are different modes (P-0006, P-0094).
 # CONFIG_I2C_ISR_IRAM_SAFE stays unset (P-0014).
 # The Audio Kit pin probe stays off. probe/sdkconfig.defaults turns it
 # on for the bench build directory only (D-0029).
@@ -52,7 +53,7 @@ CONFIG_AUDIO_ENCODER_AAC_SUPPORT=y
 # CONFIG_AUDIO_ENCODER_PCM_SUPPORT is not set
 # CONFIG_AUDIO_ENCODER_LC3_SUPPORT is not set
 # CONFIG_AUDIO_ENCODER_G722_SUPPORT is not set
-# CONFIG_AUDIO_DECODER_AAC_SUPPORT is not set
+CONFIG_AUDIO_DECODER_AAC_SUPPORT=y
 # CONFIG_AUDIO_DECODER_MP3_SUPPORT is not set
 # CONFIG_AUDIO_DECODER_G711_SUPPORT is not set
 # CONFIG_AUDIO_DECODER_AMRNB_SUPPORT is not set
@@ -63,7 +64,7 @@ CONFIG_AUDIO_ENCODER_AAC_SUPPORT=y
 # CONFIG_AUDIO_DECODER_ADPCM_SUPPORT is not set
 # CONFIG_AUDIO_DECODER_ALAC_SUPPORT is not set
 # CONFIG_AUDIO_DECODER_PCM_SUPPORT is not set
-# CONFIG_AUDIO_DECODER_SBC_SUPPORT is not set
+CONFIG_AUDIO_DECODER_SBC_SUPPORT=y
 # CONFIG_AUDIO_DECODER_LC3_SUPPORT is not set
 # CONFIG_AUDIO_DECODER_G722_SUPPORT is not set
 # CONFIG_AUDIO_SIMPLE_DEC_WAV_SUPPORT is not set

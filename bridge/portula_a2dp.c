@@ -42,7 +42,11 @@ static const char *TAG = "portula-bt";
 static SemaphoreHandle_t s_prof;
 static volatile int s_wait_ok;
 static bool s_up;
+static bool s_sink;
+static bool s_a2d;
 static bool s_avrc;
+static volatile bool s_peer_tg;
+static uint8_t s_avrc_tl;
 static uint8_t s_expect[6];
 static volatile uint16_t s_conn;
 static volatile uint16_t s_mtu = 672;
@@ -171,7 +175,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
                  (unsigned long)param->cfm_req.num_val);
         bool selected = portula_cfm_for_selected(bda, s_expect);
         if (!selected) {
-            ESP_LOGW(TAG, "ssp confirm rejected, not the selected sink");
+            ESP_LOGW(TAG, "ssp confirm rejected, not the selected peer");
         }
         esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, selected);
         break;
@@ -302,8 +306,29 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
 
 static void avrc_ct_cb(esp_avrc_ct_cb_event_t event, esp_avrc_ct_cb_param_t *param)
 {
-    if (event == ESP_AVRC_CT_CONNECTION_STATE_EVT && param != NULL) {
-        ESP_LOGI(TAG, "avrcp ct %s", param->conn_stat.connected ? "up" : "down");
+    esp_err_t err;
+    if (param == NULL) {
+        return;
+    }
+    if (event == ESP_AVRC_CT_CONNECTION_STATE_EVT) {
+        /* The stack reports this connection only when the peer is a target. */
+        s_peer_tg = param->conn_stat.connected;
+        ESP_LOGI(TAG, "avrcp ct %s", s_peer_tg ? "up" : "down");
+        return;
+    }
+    if (event != ESP_AVRC_CT_PASSTHROUGH_RSP_EVT || !s_up || !s_avrc) {
+        return;
+    }
+    if (param->psth_rsp.key_state != ESP_AVRC_PT_CMD_STATE_PRESSED) {
+        return;
+    }
+    if (param->psth_rsp.rsp_code != ESP_AVRC_RSP_ACCEPT) {
+        ESP_LOGW(TAG, "avrcp press rsp %u", (unsigned)param->psth_rsp.rsp_code);
+    }
+    err = esp_avrc_ct_send_passthrough_cmd(param->psth_rsp.tl, param->psth_rsp.key_code,
+                                           ESP_AVRC_PT_CMD_STATE_RELEASED);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "avrcp release failed");
     }
 }
 
@@ -320,6 +345,7 @@ static void avrc_stop(void)
         return;
     }
     s_avrc = false;
+    s_peer_tg = false;
     esp_avrc_tg_deinit();
     esp_avrc_ct_deinit();
 }
@@ -330,6 +356,19 @@ static bool wait_prof(void)
         return false;
     }
     return s_wait_ok == 1;
+}
+
+static bool register_sep(uint8_t seid, const esp_a2d_mcc_t *mcc)
+{
+    esp_err_t err;
+    s_wait_ok = 0;
+    xSemaphoreTake(s_prof, 0);
+    if (s_sink) {
+        err = esp_a2d_sink_register_stream_endpoint(seid, mcc);
+    } else {
+        err = esp_a2d_source_register_stream_endpoint(seid, mcc);
+    }
+    return err == ESP_OK && wait_prof();
 }
 
 static bool register_aac(const portula_aac_caps_t *aac)
@@ -348,19 +387,17 @@ static bool register_aac(const portula_aac_caps_t *aac)
             .br3 = aac->br3,
         },
     };
-    s_wait_ok = 0;
-    xSemaphoreTake(s_prof, 0);
-    if (esp_a2d_source_register_stream_endpoint(aac->seid, &mcc) == ESP_OK && wait_prof()) {
+    if (register_sep(aac->seid, &mcc)) {
         return true;
     }
     ESP_LOGW(TAG, "aac endpoint %u failed", (unsigned)aac->seid);
     return false;
 }
 
-bool portula_a2dp_start(void)
+bool portula_a2dp_start(bool sink)
 {
     if (s_up) {
-        return true;
+        return s_sink == sink;
     }
     if (s_prof == NULL) {
         s_prof = xSemaphoreCreateBinary();
@@ -410,10 +447,23 @@ bool portula_a2dp_start(void)
     }
 
     esp_a2d_register_callback(a2d_cb);
+    s_sink = sink;
     s_wait_ok = 0;
     xSemaphoreTake(s_prof, 0);
-    if (esp_a2d_source_init() != ESP_OK || !wait_prof()) {
+    if (sink) {
+        if (!portula_sink_bind() || esp_a2d_sink_init() != ESP_OK) {
+            ESP_LOGE(TAG, "a2dp sink init failed");
+            portula_a2dp_shutdown();
+            return false;
+        }
+    } else if (esp_a2d_source_init() != ESP_OK) {
         ESP_LOGE(TAG, "a2dp source init failed");
+        portula_a2dp_shutdown();
+        return false;
+    }
+    s_a2d = true;
+    if (!wait_prof()) {
+        ESP_LOGE(TAG, "a2dp %s init failed", sink ? "sink" : "source");
         portula_a2dp_shutdown();
         return false;
     }
@@ -450,26 +500,28 @@ bool portula_a2dp_start(void)
             .max_bitpool = caps.max_bitpool,
         },
     };
-    s_wait_ok = 0;
-    xSemaphoreTake(s_prof, 0);
-    if (esp_a2d_source_register_stream_endpoint(caps.seid, &mcc) != ESP_OK || !wait_prof()) {
+    if (!register_sep(caps.seid, &mcc)) {
         ESP_LOGE(TAG, "sbc endpoint failed");
         portula_a2dp_shutdown();
         return false;
     }
 
     s_up = true;
-    ESP_LOGI(TAG, "bluetooth up, free %lu, min %lu, largest %lu",
+    ESP_LOGI(TAG, "bluetooth %s up, free %lu, min %lu, largest %lu", sink ? "sink" : "source",
              (unsigned long)esp_get_free_heap_size(),
              (unsigned long)esp_get_minimum_free_heap_size(),
              (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-    portula_aac_heap_probe_arm();
+    if (!sink) {
+        portula_aac_heap_probe_arm();
+    }
     return true;
 }
 
 void portula_a2dp_shutdown(void)
 {
     portula_encoder_stop();
+    portula_decoder_stop();
+    portula_sink_unbind();
     s_conn = 0;
     s_up = false;
     if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_ENABLED) {
@@ -477,7 +529,14 @@ void portula_a2dp_shutdown(void)
             xSemaphoreTake(s_prof, 0);
         }
         avrc_stop();
-        esp_a2d_source_deinit();
+        if (s_a2d) {
+            if (s_sink) {
+                esp_a2d_sink_deinit();
+            } else {
+                esp_a2d_source_deinit();
+            }
+            s_a2d = false;
+        }
         if (s_prof != NULL) {
             xSemaphoreTake(s_prof, pdMS_TO_TICKS(2000));
         }
@@ -500,7 +559,11 @@ void portula_a2dp_connect(const uint8_t addr[6])
     ESP_LOGI(TAG, "connect %02x:%02x:%02x:%02x:%02x:%02x bonded %d", addr[0], addr[1], addr[2], addr[3], addr[4],
              addr[5], addr_bonded(addr) ? 1 : 0);
     esp_bt_gap_cancel_discovery();
-    esp_a2d_source_connect(remote);
+    if (s_sink) {
+        esp_a2d_sink_connect(remote);
+    } else {
+        esp_a2d_source_connect(remote);
+    }
 }
 
 void portula_a2dp_unbond(const uint8_t addr[6])
@@ -544,22 +607,57 @@ void portula_a2dp_disconnect(const uint8_t addr[6])
     }
     esp_bd_addr_t remote;
     memcpy(remote, addr, 6);
-    esp_a2d_source_disconnect(remote);
+    if (s_sink) {
+        esp_a2d_sink_disconnect(remote);
+    } else {
+        esp_a2d_source_disconnect(remote);
+    }
 }
 
 void portula_a2dp_media_check(void)
 {
+    if (s_sink) {
+        return;
+    }
     esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_CHECK_SRC_RDY);
 }
 
 void portula_a2dp_media_start(void)
 {
+    if (s_sink) {
+        return;
+    }
     esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_START);
 }
 
 void portula_a2dp_media_suspend(void)
 {
+    if (s_sink) {
+        return;
+    }
     esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_SUSPEND);
+}
+
+void portula_a2dp_toggle_play(bool play)
+{
+    uint8_t key = play ? ESP_AVRC_PT_CMD_PLAY : ESP_AVRC_PT_CMD_PAUSE;
+    uint8_t tl;
+    esp_err_t err;
+    if (!s_up || !s_avrc) {
+        return;
+    }
+    if (!s_peer_tg) {
+        ESP_LOGW(TAG, "avrcp target missing");
+        return;
+    }
+    tl = s_avrc_tl & 0x0F;
+    s_avrc_tl++;
+    err = esp_avrc_ct_send_passthrough_cmd(tl, key, ESP_AVRC_PT_CMD_STATE_PRESSED);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "avrcp %s failed", play ? "play" : "pause");
+        return;
+    }
+    ESP_LOGI(TAG, "avrcp %s", play ? "play" : "pause");
 }
 
 void portula_a2dp_confirm(const uint8_t addr[6], bool accept)

@@ -22,7 +22,8 @@
 #include "esp_a2dp_api.h"
 #include "portula_logic.h"
 
-bool portula_a2dp_start(void);
+/* sink is the A2DP sink role. The source and the sink are not both up. */
+bool portula_a2dp_start(bool sink);
 void portula_a2dp_shutdown(void);
 
 void portula_a2dp_connect(const uint8_t addr[6]);
@@ -45,6 +46,14 @@ uint32_t portula_a2dp_rate_from_mcc(const esp_a2d_mcc_t *mcc);
 void portula_encoder_start(const esp_a2d_mcc_t *mcc);
 bool portula_encoder_stop(void);
 bool portula_encoder_running(void);
+void portula_decoder_start(const esp_a2d_mcc_t *mcc);
+bool portula_decoder_stop(void);
+/* Queues for the sink callback. The callback copies a frame and frees the stack buffer. */
+bool portula_sink_bind(void);
+void portula_sink_unbind(void);
+/* AVRCP play or pause press. play is the key, not the current stream state.
+ * The release follows the press response. */
+void portula_a2dp_toggle_play(bool play);
 /* True once, after the encoder asked for a stream restart (P-0071). */
 bool portula_encoder_take_restart(void);
 
