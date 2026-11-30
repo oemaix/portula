@@ -98,7 +98,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not implement phase 2, phase 3, or phase 4 work in phase 1. Do not implement phase 3 or phase 4 work in phase 2. Do not implement phase 4 work in phase 3. Do not open the Audio Kit codec or panel profile before the end of phase 2. Do not start the Atom Lite drivers while that board is unbuilt.
-- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, the word clock, and the Waveshare cable for this kit are recorded. The 2026-11-28 count named ASDOUT as GPIO35. The profile stays unassigned until the panel driver accepts CS held at ground on this 4-wire link, and a run of line-to-Bluetooth and Bluetooth-to-the-jack, are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen), [P-0084](#p-0084-cs-tied-low)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)). The AAC heap pass records the open and does not register the endpoint ([D-0031](decisions.md#d-0031-aac-heap-probe)).
+- **Why:** [D-0009](decisions.md#d-0009-phases). Landing a later phase early freezes a guess. I2C, the bit clock, the word clock, and the Waveshare cable for this kit are recorded. The 2026-11-28 count named ASDOUT as GPIO35. The profile stays unassigned until that assignment, including CS on GPIO13, and a run of line-to-Bluetooth and Bluetooth-to-the-jack, are in the same change ([D-0003](decisions.md#d-0003-boards), [D-0017](decisions.md#d-0017-a1s-kit), [D-0026](decisions.md#d-0026-audio-kit-screen), [D-0033](decisions.md#d-0033-audio-kit-dip)). The bench pass does not assign the profile ([D-0029](decisions.md#d-0029-a1s-pin-probe)). The AAC heap pass records the open and does not register the endpoint ([D-0031](decisions.md#d-0031-aac-heap-probe)).
 
 ### P-0016 One navigation model
 
@@ -512,7 +512,7 @@ Agents read this file before design or implementation work, and they add to it w
 
 - **Status:** Open
 - **Avoid:** Do not treat ILI9341 note 1 as permission to hold CSX at ground on the 4-wire serial interface. Do not close [D-0017](decisions.md#d-0017-a1s-kit) on that note.
-- **Why:** The pin table says CSX can be permanently fixed low in MPU interface mode only. Note 1 limits the sentence about no abnormal visible effect to Parallel interface mode. The 4-line serial table shows CSX low during a transfer. The write sequence initializes the serial interface while CSX is high, and a falling edge on CSX starts the transmission ([hardware](hardware.md)). This module is 4-wire SPI. The drawn cable still holds CS at ground. The panel driver still requires a CS GPIO.
+- **Why:** The pin table says CSX can be permanently fixed low in MPU interface mode only. Note 1 limits the sentence about no abnormal visible effect to Parallel interface mode. The 4-line serial table shows CSX low during a transfer. The write sequence initializes the serial interface while CSX is high, and a falling edge on CSX starts the transmission ([hardware](hardware.md)). This module is 4-wire SPI. The cable drives CS from GPIO13, the JTAG header pin MTCK ([D-0033](decisions.md#d-0033-audio-kit-dip), [P-0091](#p-0091-audio-kit-dip)). Note 1 is not a reason to move that wire back to ground. The panel driver still requires a CS GPIO. The profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) closes.
 
 ### P-0085 AAC heap probe
 
@@ -543,3 +543,15 @@ Agents read this file before design or implementation work, and they add to it w
 - **Status:** Open
 - **Avoid:** Do not treat the ES8388 power-down row as the board's sleep current. Do not turn 1500 mAh divided by 0.6 mA into a runtime. Do not add a standby row to the phase 1 settings list. Do not wake deep sleep from KEY3 or KEY5.
 - **Why:** ES8388 Rev 5.0 section 8.5 lists power-down at 1.9 mW when DVDD, PVDD, and AVDD are 3.3 V. Divided by 3.3 V that is about 0.6 mA at the codec rails. The A1S specification V2.3 lists Deep-Sleep at 5 µA typical, at 3.3 V with the internal regulator. The kit V1.1 table reprints those radio rows and names a 5 V supply. NS4150C lists shutdown current as 1 µA typical and 10 µA maximum at 3.6 V with CTRL low, and this board has two of them. The buck, the charger on the cell, the flash, and the panel are outside those rows. 1500 mAh divided by 0.6 mA is 2500 hours, and that arithmetic assumes the codec is the whole load and the nameplate can be drawn. KEY1 is GPIO36, an RTC GPIO. KEY3 is GPIO19 and KEY5 is GPIO18. The measurement is [D-0022](decisions.md#d-0022-power-and-enclosure). The settings row is [D-0032](decisions.md#d-0032-standby).
+
+### P-0090 Screen CS on MTMS
+
+- **Status:** Resolved
+- **Avoid:** Do not seat a TF card while the Waveshare CS wire is on JTAG MTMS. Do not use that header pin as JTAG while the screen CS is on it. Do not hold CS at ground instead ([P-0084](#p-0084-cs-tied-low)).
+- **Why:** JTAG MTMS and the TF socket clock are GPIO14. The DIP switch does not lift GPIO14. The 2026-11-30 cable put CS on that pin, so a card in the socket shared the clock with the panel. The 2026-12-01 cable moved CS to JTAG MTCK, GPIO13 ([D-0033](decisions.md#d-0033-audio-kit-dip)). MTMS stays the TF clock. Moving CS back onto it takes the clock the 1-bit card uses ([P-0091](#p-0091-audio-kit-dip)).
+
+### P-0091 Audio Kit DIP
+
+- **Status:** Open
+- **Avoid:** Do not turn DIP position 1 or 2 on while CS is on MTCK. Do not turn position 4 off. Do not turn position 3 off while the card is in use. Do not use a 4-bit slot or the SPI card mode. Do not use GPIO12 or GPIO14 as the screen CS. Do not leave the card in the socket at reset.
+- **Why:** The product DIP is 00110 from position 1, 0 off and 1 on ([D-0033](decisions.md#d-0033-audio-kit-dip)). Position 4 on connects GPIO13 to the JTAG MTCK pin, which is the screen CS. Position 2 on shorts TF DATA3 to that wire. Position 1 on lets KEY2 ground it. Position 3 on connects GPIO15 to TF CMD. The 1-bit bus is CLK GPIO14, CMD GPIO15, and DATA0 GPIO2. Width 4 and the SPI card mode need DATA3, and that pin is the screen CS. GPIO12 is DATA2. The DIP does not lift it, and GPIO12 high at reset selects 1.8 V flash. A card seated at reset can hold that pin high. GPIO14 is the card clock ([P-0090](#p-0090-screen-cs-on-mtms)). The profile symbols stay unset until [D-0017](decisions.md#d-0017-a1s-kit) assigns this cable.

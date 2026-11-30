@@ -22,7 +22,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0014](#d-0014-jacks) | Decided | Confirm each jack before selecting a codec mux |
 | [D-0015](#d-0015-gitignore) | Decided | Scratch, vendor copies, build output, and `.env` stay untracked |
 | [D-0016](#d-0016-core-basic-map) | Decided | 2018.03 Core: M144 side A, one cell in the GO Bottom |
-| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit ASDOUT is GPIO35. CS at ground and the audio run stay open |
+| [D-0017](#d-0017-a1s-kit) | Undecided | Audio Kit ASDOUT is GPIO35. CS is GPIO13. The audio run stays open |
 | [D-0018](#d-0018-atom-codec) | Undecided | Atom Lite codec, which must include a DAC |
 | [D-0019](#d-0019-network-sender) | Undecided | AirPlay and DLNA roles for the line sender |
 | [D-0020](#d-0020-button-map) | Decided | KEY1 Back, KEY3 Next, KEY5 Activate |
@@ -38,6 +38,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 | [D-0030](#d-0030-core-pack) | Undecided | Which pack replaces the M5GO Bottom |
 | [D-0031](#d-0031-aac-heap-probe) | Decided | AAC heap probe is a default-off pass of this image |
 | [D-0032](#d-0032-standby) | Undecided | Whether Settings has a low-power row |
+| [D-0033](#d-0033-audio-kit-dip) | Decided | Audio Kit DIP 00110, CS on MTCK, TF card at 1 bit |
 
 ## Decided
 
@@ -165,7 +166,7 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Status:** Decided
 - **Choice:** On the ESP32-Audio-Kit V2.2, KEY1 is Back, KEY3 is Next, and KEY5 is Activate. KEY1 is GPIO36, KEY3 is GPIO19, and KEY5 is GPIO18. KEY2, KEY4, and KEY6 are not actions. KEY4 is GPIO23 and KEY6 is GPIO5.
 - **Source:** The working map matched the Core Basic face. The 2026-11-27 pass read each of KEY1 through KEY6 as active low. The codec answered on GPIO33 and GPIO32, and the bit clock on this kit is GPIO27, so KEY5 on GPIO18 stays a key ([hardware](hardware.md)). Closed 2026-11-27. Revised 2026-11-28 with the Core face: the left key is Back, the middle key is Next, and the right key is Activate.
-- **Consequence:** [ui design](ui-design.md#actions). The kit profile symbols stay unset until [D-0017](#d-0017-a1s-kit) assigns that profile. KEY6 is DC and KEY4 is DIN on the screen cable, so a press on either grounds that wire.
+- **Consequence:** [ui design](ui-design.md#actions). The kit profile symbols stay unset until [D-0017](#d-0017-a1s-kit) assigns that profile. KEY6 is DC and KEY4 is DIN on the screen cable, so a press on either grounds that wire. On the product DIP, position 1 is off, so KEY2 is absent and GPIO13 is the screen CS ([D-0033](#d-0033-audio-kit-dip)).
 
 ### D-0021 Palette
 
@@ -178,8 +179,8 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 
 - **Status:** Decided
 - **Choice:** The ESP32-Audio-Kit V2.2 screen is the Waveshare 2.4inch LCD Module. The controller is the ILI9341. The link is 4-wire SPI, the glass is 240×320, and the module is powered from 3.3 V.
-- **Source:** Chosen 2026-11-25. The module schematic and the ILI9341 datasheet are under `docs/3rd-party/waveshare/`. The wiki's Raspberry Pi and Arduino tables are not this board's pins.
-- **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. The cable for this kit is in [hardware](hardware.md). RST is the header pin named reset, which is the EN net. The profile symbols stay with [D-0017](#d-0017-a1s-kit). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
+- **Source:** Chosen 2026-11-25. The module schematic and the ILI9341 datasheet are under `docs/3rd-party/waveshare/`. The wiki's Raspberry Pi and Arduino tables are not this board's pins. Revised 2026-11-30 to put CS on MTMS, then revised 2026-12-01: CS is the JTAG header pin MTCK ([D-0033](#d-0033-audio-kit-dip)). CS is not held at ground ([P-0084](pitfalls.md#p-0084-cs-tied-low)).
+- **Consequence:** The UI grid stays 320×240 by rotation ([ui design](ui-design.md)). This module has no touch path. The cable for this kit is in [hardware](hardware.md). CS is GPIO13, the JTAG header pin MTCK ([D-0033](#d-0033-audio-kit-dip)). RST is the header pin named reset, which is the EN net. The profile symbols stay with [D-0017](#d-0017-a1s-kit). A 5 V supply on this module raises the logic pins to 5 V ([P-0057](pitfalls.md#p-0057-waveshare-logic-level)).
 
 ### D-0027 GitHub checks
 
@@ -209,13 +210,20 @@ Ids are stable. A new decision takes the next number. Status is Decided or Undec
 - **Source:** Project request, 2026-11-28. During an SBC stream the diagnostics read a free heap moving through the 140000s, a minimum of 140116, and a largest block of 110592. The same day the pass logged the open beside that encoder ([roadmap](roadmap.md)).
 - **Consequence:** [operations](operations.md), [software](software.md), [roadmap](roadmap.md). The pass does not register an AAC endpoint, and a log is not a passed session ([P-0004](pitfalls.md#p-0004-sbc-first), [P-0006](pitfalls.md#p-0006-external-codec), [P-0069](pitfalls.md#p-0069-discover-window), [P-0085](pitfalls.md#p-0085-aac-heap-probe)).
 
+### D-0033 Audio Kit DIP
+
+- **Status:** Decided
+- **Choice:** On the ESP32-Audio-Kit V2.2 the DIP reads 00110 from position 1 through position 5. 0 is off and 1 is on. Position 1 off leaves KEY2 off GPIO13. Position 2 off leaves TF DATA3 off GPIO13. Position 3 on connects GPIO15 to TF CMD. Position 4 on connects GPIO13 to JTAG MTCK. Position 5 off leaves GPIO15 off JTAG MTDO. The Waveshare CS wire is that MTCK pin, GPIO13. A TF card on this board uses SDMMC slot 1 at 1-bit width: CLK GPIO14, CMD GPIO15, DATA0 GPIO2. DATA3 stays off the ESP32. The card is out of the socket at reset.
+- **Source:** Project decision, 2026-12-01. The 2026-11-30 cable put CS on MTMS, GPIO14, which is the card clock ([P-0090](pitfalls.md#p-0090-screen-cs-on-mtms)). DATA3 is not a 1-bit data line. The card holds DATA3 high from its own pull-up, so it stays in SD mode. IDF v6.1 drives DATA3 only for a 4-bit slot. GPIO12 is DATA2, the DIP does not lift it, and GPIO12 high at reset selects 1.8 V flash ([P-0091](pitfalls.md#p-0091-audio-kit-dip)).
+- **Consequence:** [hardware](hardware.md). [D-0026](#d-0026-audio-kit-screen). [D-0017](#d-0017-a1s-kit) stays open. This choice does not assign the Audio Kit profile and does not add card playback or card recording to the image. KEY2 is absent ([D-0020](#d-0020-button-map)).
+
 ## Undecided
 
 ### D-0017 A1S kit
 
 - **Status:** Undecided
-- **Question:** The 2026-11-27 bench pass answered the second Figure 7 label: SDA GPIO33, SCL GPIO32, address `0x10`, bit clock GPIO27, word clock GPIO25. This kit's ESP32 is chip revision v3.1, and its flash reading is 8192k. The probe header is 8 MB. The 2026-11-28 count, after register 2 read `0x55` and register 43 read `0x80`, printed `asdout result: GPIO35 is toggling.` ASDOUT is GPIO35. The Waveshare cable is GPIO21 BL, GPIO22 SCK, GPIO23 DIN, GPIO5 DC, CS held at ground, and RST tied to the header pin named reset, which is the EN net. R6 on the module is removed. The module no longer holds the BL base at VCC, and the kit pulldown holds that net low. ILI9341 note 1 settles CS tied to VSS for the parallel interface. This module is 4-wire SPI ([hardware](hardware.md), [D-0026](#d-0026-audio-kit-screen), [P-0084](pitfalls.md#p-0084-cs-tied-low)).
-- **Blocks:** The Audio Kit profile until the end of phase 2. What remains is teaching the panel driver that CS is held at ground on this 4-wire link, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards), [D-0029](#d-0029-a1s-pin-probe)). The button map is [D-0020](#d-0020-button-map). The codec bus is GPIO33 and GPIO32 ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
+- **Question:** The 2026-11-27 bench pass answered the second Figure 7 label: SDA GPIO33, SCL GPIO32, address `0x10`, bit clock GPIO27, word clock GPIO25. This kit's ESP32 is chip revision v3.1, and its flash reading is 8192k. The probe header is 8 MB. The 2026-11-28 count, after register 2 read `0x55` and register 43 read `0x80`, printed `asdout result: GPIO35 is toggling.` ASDOUT is GPIO35. The Waveshare cable is GPIO21 BL, GPIO22 SCK, GPIO23 DIN, GPIO5 DC, GPIO13 CS, and RST tied to the header pin named reset, which is the EN net. GPIO13 is the JTAG header pin MTCK. The DIP is 00110 from position 1. The TF card is 1-bit, and it is out of the socket at reset ([D-0033](#d-0033-audio-kit-dip)). R6 on the module is removed. The module no longer holds the BL base at VCC, and the kit pulldown holds that net low. ILI9341 note 1 settles CS tied to VSS for the parallel interface. This module is 4-wire SPI ([hardware](hardware.md), [D-0026](#d-0026-audio-kit-screen), [P-0084](pitfalls.md#p-0084-cs-tied-low), [P-0091](pitfalls.md#p-0091-audio-kit-dip)).
+- **Blocks:** The Audio Kit profile until the end of phase 2. What remains is assigning the profile, including CS on GPIO13, and a run of line-to-Bluetooth and Bluetooth-to-the-jack on this board ([D-0003](#d-0003-boards), [D-0029](#d-0029-a1s-pin-probe)). The button map is [D-0020](#d-0020-button-map). The codec bus is GPIO33 and GPIO32 ([P-0055](pitfalls.md#p-0055-audio-kit-codec-pins)).
 
 ### D-0018 Atom codec
 
